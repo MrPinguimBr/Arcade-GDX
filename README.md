@@ -156,7 +156,7 @@ packaging/build-linux.sh            # Linux release (tar.gz + AppImage) in dist/
 ```
 
 On Windows, `packaging\build-windows.ps1` makes the zip (it needs `hook\out\` from a MinGW build).
-Releases are built by GitHub Actions on every `v*` tag (`.github/workflows/release.yml`).
+Releases are built by GitHub Actions (`.github/workflows/release.yml`): push a `v*` tag, or run the **Release** workflow from the Actions tab. It publishes `v<version>` from `agdx/paths.py` with the downloads.
 
 | Path | What |
 | --- | --- |
