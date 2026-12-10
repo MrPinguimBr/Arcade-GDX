@@ -1,0 +1,47 @@
+<div align="center">
+
+<img src="packaging/arcadegdx.png" width="128" alt="Arcade GDX">
+
+# Arcade GDX
+
+**Mario Kart Arcade GP DX no Linux e no Windows: sem TeknoParrot, sem gabinete e sem servidor online.**
+
+[English](README.md)
+
+</div>
+
+> [!IMPORTANT]
+> **Nenhum arquivo do jogo vem incluído, e nenhum é baixado.** Você precisa da sua própria cópia
+> de *Mario Kart Arcade GP DX* **1.18.16 (JPN, 2018-12-18)**. O Arcade GDX nunca altera essa cópia:
+> ele monta a própria pasta do jogo a partir dela.
+
+## O que tem
+
+- Loader (`bngrw.dll`) que emula a placa JVS, a placa do volante, o leitor Banapass, o dongle e a
+  rede da loja.
+- **Banapass offline:** um servidor local (só 127.0.0.1) guarda o progresso. Cada cartão é um
+  arquivo.
+- **Janela de escolha do cartão** quando o jogo pede o Banapass (o jogo fica pausado): usar, criar,
+  apagar ou jogar sem cartão.
+- **Start + Select pausa** e pergunta se você quer continuar ou salvar e sair.
+- **Controles numa janela:** teclado, controle Xbox/PlayStation e volante.
+- **Inglês:** a tradução de fãs [MKDX-English-Mod](https://github.com/Harmmmm/MKDX-English-Mod),
+  baixada e aplicada no seu PC.
+- Itens promocionais (QR) liberados e narrador desligado por padrão.
+- **Tela cheia estável no Linux** com o gamescope: o Alt+Tab não deixa mais a imagem presa no canto.
+
+## Como usar
+
+- **Pelo RecompLauncher:** instale o *Arcade GDX*, aponte para a pasta do jogo e aperte Play.
+- **À mão:** baixe o release do seu sistema em
+  [Releases](https://github.com/MrPinguimBr/arcade-gdx/releases) e descompacte. Depois abra o
+  **ArcadeGDX** (`ArcadeGDX.sh` no Linux, `ArcadeGDX.exe` no Windows), escolha a pasta do jogo e
+  clique em **Build**. Quando terminar, clique em **Jogar**.
+
+No Linux você precisa de `wine`, `winetricks` e `cabextract`. O `gamescope` é opcional. No
+CachyOS/Arch: `sudo pacman -S wine winetricks cabextract gamescope`.
+
+O suporte a Windows ainda é **experimental**, porque ainda não foi testado num Windows de verdade.
+
+Os controles padrão, a estrutura das pastas, a compilação e a solução de problemas estão no
+[README em inglês](README.md).

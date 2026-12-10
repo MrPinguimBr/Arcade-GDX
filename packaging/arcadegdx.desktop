@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Arcade GDX
+Comment=Mario Kart Arcade GP DX on Linux, without TeknoParrot
+Exec=AppRun
+Icon=arcadegdx
+Terminal=false
+Categories=Game;

@@ -1,0 +1,13 @@
+LIBRARY bngrw.dll
+EXPORTS
+    _BngRwIsCmdExec@4 = BngRwIsCmdExec@4
+    _BngRwAttach@24 = BngRwAttach@24
+    _BngRwFin@0 = BngRwFin@0
+    _BngRwInit@0 = BngRwInit@0
+    _BngRwSetLedPower@12 = BngRwSetLedPower@12
+    _BngRwDevReset@12 = BngRwDevReset@12
+    _BngRwReqWaitTouch@20 = BngRwReqWaitTouch@20
+    _BngRwReqCancel@4 = BngRwReqCancel@4
+    _BngRwReqSendUrlTo@32 = BngRwReqSendUrlTo@32
+    _BngRwReqLed@16 = BngRwReqLed@16
+    _BngRwReqBeep@16 = BngRwReqBeep@16

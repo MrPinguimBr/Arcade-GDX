@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""Servidor local do Mario Kart Arcade GP DX (substitui o servidor ALL.Net/Banapassport da Namco).
+
+Roda só em 127.0.0.1. O jogo (via mkdxhook) manda POST com um array JSON; cada resposta também é um
+array JSON cujo índice 0 é o código de resultado (0 = sucesso). Os dados de cada cartão Banapass
+ficam em recompdata/cards/<codigo>.json (criados/gerenciados pelo configurador).
+"""
+import json, os, sys, time, threading, argparse, subprocess, configparser, shutil
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import paths, plat
+
+BASE = paths.DATA
+CARDS = paths.CARDS
+LOG = paths.SERVER_LOG
+GAME = paths.GAME
+INI = paths.INI
+lock = threading.Lock()
+
+
+def log(msg):
+    line = time.strftime("%H:%M:%S ") + msg
+    try:
+        print(line, flush=True)
+    except Exception:
+        pass
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+# ------------------------------------------------------------------ cartões
+def load_cards():
+    out = []
+    if os.path.isdir(CARDS):
+        for n in sorted(os.listdir(CARDS)):
+            if n.endswith(".json"):
+                try:
+                    with open(os.path.join(CARDS, n), encoding="utf-8") as f:
+                        c = json.load(f)
+                    c["_file"] = os.path.join(CARDS, n)
+                    out.append(c)
+                except Exception as e:
+                    log(f"cartao {n} ilegivel: {e}")
+    return out
+
+
+def find_card(access=None, amid=None):
+    for c in load_cards():
+        if access and c.get("access_code") == access:
+            return c
+        if amid is not None and int(c.get("amid", -1)) == int(amid):
+            return c
+    return None
+
+
+def save_card(c):
+    path = c.pop("_file")
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(c, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+    c["_file"] = path
+
+
+def new_amid():
+    ids = [int(c.get("amid", 0)) for c in load_cards()]
+    return max(ids + [100000]) + 1
+
+
+# ------------------------------------------------------------------ handlers
+STATE = {"card": None}          # último cartão lido na máquina (o jogo não repete o cartão em todo pedido)
+
+
+def sjis_name(raw):
+    """O jogo manda o nome em Shift-JIS "embrulhado" como se fosse cp1252; devolve texto legível."""
+    try:
+        b = bytearray()
+        for ch in raw:
+            try:
+                b += ch.encode("cp1252")
+            except UnicodeEncodeError:
+                if ord(ch) > 255: return raw
+                b.append(ord(ch))          # bytes 0x81/0x8D/0x8F/0x90/0x9D passam direto
+        return b.decode("shift_jis").replace("\u3000", " ").strip()
+    except Exception:
+        return raw
+
+
+def amid_info(c):
+    # [resultado, lockTime, havingCardNum, banaPassportAMId, purposeId, registedCountryNameCode,
+    #  personalId, accessCode, publishFlag, regionId, temDadosMKDX, reward]
+    # temDadosMKDX=1 faz o jogo pedir /player/getData; 0 faz o jogo cadastrar um jogador novo.
+    amid = int(c["amid"])
+    has_data = 1 if c.get("data", {}).get("player_save") else 0
+    return [0, 0, 1, amid, 0, "JPN", amid, c["access_code"], 1, 1, has_data, 0]
+
+
+def card_from_request(access, chip):
+    c = find_card(access=access)
+    if c is None:
+        # cartão nunca visto (ex.: código digitado à mão no .ini): cria o arquivo automaticamente
+        os.makedirs(CARDS, exist_ok=True)
+        c = {"name": f"Cartao {access[-4:]}", "access_code": access, "chip_id": chip,
+             "created": int(time.time()), "_file": os.path.join(CARDS, f"{access}.json")}
+        save_card(c)
+        log(f"novo cartao registrado automaticamente: {access}")
+    return c
+
+
+def h_amid_info(path, req):
+    access, chip = str(req[5]), str(req[6])
+    c = card_from_request(access, chip)
+    STATE["card"] = c["access_code"]
+    c["last_used"] = int(time.time()); save_card(c)
+    if c.get("amid") and c.get("registered"):
+        log(f"cartao {access}: jogador {c.get('player_name', '?')} (AMID {c['amid']})")
+        return amid_info(c)
+    log(f"cartao {access}: ainda sem jogador -> o jogo vai pedir o cadastro")
+    return [0]
+
+
+def current_card():
+    return find_card(access=STATE["card"]) if STATE["card"] else None
+
+
+def h_save_player(path, req):
+    c = current_card()
+    if c is None:
+        return [0]
+    if not c.get("amid"):
+        c["amid"] = new_amid()
+    c["registered"] = True
+    c["player_name_raw"] = req[6] if len(req) > 6 else ""
+    c["player_name"] = sjis_name(c["player_name_raw"])
+    c["save_player_req"] = req
+    save_card(c)
+    log(f"jogador cadastrado: {c['player_name']} AMID {c['amid']} no cartao {c['access_code']}")
+    return amid_info(c)
+
+
+def h_store(key):
+    """Guarda o pedido inteiro no cartão atual (dados de jogo enviados pelo jogo)."""
+    def h(path, req):
+        c = current_card()
+        if c is not None:
+            c.setdefault("data", {})[key] = req
+            c["data"][key + "_time"] = int(time.time())
+            save_card(c)
+        return [0]
+    return h
+
+
+def h_player_get(path, req):
+    c = current_card()
+    if c is not None and c.get("data", {}).get("player_save"):
+        rec = player_record_from_save(c["data"]["player_save"])
+        if rec is not None:
+            P = rec[0]
+            # o jogo às vezes grava acesso/AMID zerados: usa os do cartão
+            if not str(P[0]).strip("0"): P[0] = c["access_code"]
+            if not P[1] and c.get("amid"): P[1] = int(c["amid"])
+            if not P[3]: P[3] = "1"
+            log(f"progresso carregado: {c.get('player_name', '?')}")
+            return [0] + rec
+    return [0]
+
+
+def player_record_from_save(save_req):
+    """Converte o último /player/saveData no formato da resposta do /player/getData.
+
+    saveData = [amid, loja, horário, versão, P, A, B, C, L, n, bits, D, ver]
+      P = [acesso, amid, ?, loja, ?, (uint opcional), nome, 24 inteiros..., país]
+      A = [lista5, lista3, pares, ...]
+    getData  = [0, P', Q, S, T, bits]
+      P' = [acesso, amid, ?, loja, ?, uint, nome, país, 24 inteiros...]   (engenharia reversa do parser)
+      Q  = [lista5, lista3, pares]
+    """
+    try:
+        P = list(save_req[4])
+        strs = [i for i, v in enumerate(P) if isinstance(v, str)]
+        # campos fixos no começo
+        access, amid, f2, shop, f4 = P[0], P[1], P[2], P[3], P[4]
+        rest = P[5:]
+        if rest and not isinstance(rest[0], str):       # uint opcional presente
+            f5, rest = rest[0], rest[1:]
+        else:
+            f5 = save_req[2]
+        name, rest = rest[0], rest[1:]
+        country = rest[-1] if rest and isinstance(rest[-1], str) else "JPN"
+        ints = [v for v in rest if not isinstance(v, str)]
+        P2 = [access, amid, f2, shop, f4, f5, name, country] + ints
+        A = save_req[5] if len(save_req) > 5 else []
+        Q = [A[0] if len(A) > 0 else [], A[1] if len(A) > 1 else [], A[2] if len(A) > 2 else []]
+        S = save_req[8] if len(save_req) > 8 and isinstance(save_req[8], list) else []
+        S = [x for x in S if x]
+        bits = save_req[10] if len(save_req) > 10 else ""
+        return [P2, Q, S, [], bits]
+    except Exception as e:
+        log(f"aviso: nao consegui converter o progresso salvo ({e!r})")
+        return None
+
+
+def h_onetime_amid(path, req):
+    # "AMID provisório" da sessão: o jogo só grava o progresso no fim se ele for >= 0
+    c = current_card()
+    STATE["onetime"] = STATE.get("onetime", 500000) + 1
+    return [0, int(c["amid"]) if c and c.get("amid") else STATE["onetime"]]
+
+
+def h_default(path, req):
+    return [0]
+
+
+def h_status(path, req):
+    # [resultado, versão de eventos, versão de conteúdo, versão de evento TA, servidor ativo (1)]
+    return [0, 0, 0, 0, 1]
+
+
+
+# ------------------------------------------------------------------ janelas por cima do jogo
+popup_lock = threading.Lock()
+UI = {"last_card_close": 0.0}
+
+
+game_pids = plat.game_pids
+pause_game = plat.pause_game
+
+
+def run_popup(mode):
+    env = plat.popup_env()
+    plats = [None] if paths.WINDOWS else ["xcb", "wayland"]
+    for qpa in plats:
+        if qpa:
+            env["QT_QPA_PLATFORM"] = qpa
+        try:
+            r = subprocess.run(paths.self_cmd("popup", mode), capture_output=True, text=True, timeout=3600, env=env,
+                               creationflags=plat.NO_WINDOW)
+        except Exception as e:
+            log(f"janela '{mode}' falhou: {e!r}")
+            return ""
+        if r.returncode == 0:
+            return r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        log(f"janela '{mode}' ({qpa}) nao abriu: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.returncode}")
+    return ""
+
+
+def ini_update(fn):
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    c.optionxform = str
+    c.read(INI, encoding="utf-8")
+    fn(c)
+    tmp = INI + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("; Configuração do mkdxhook — editada pelo configurador (mkdx-config) e pelo servidor local\n")
+        c.write(f)
+    os.replace(tmp, INI)
+
+
+def card_prompt_worker():
+    if not popup_lock.acquire(blocking=False):
+        return
+    try:
+        if time.time() - UI["last_card_close"] < 15:
+            return
+        if time.time() - UI.get("inserted_at", 0) < 45:
+            log("janela do Banapass: cartao ja encostado, nao precisa perguntar")
+            return
+        pause_game(True)
+        code = run_popup("card")
+        if code:
+            c = find_card(access=code)
+            if c:
+                def upd(cfg):
+                    if not cfg.has_section("Card"): cfg.add_section("Card")
+                    cfg.set("Card", "AccessCode", c["access_code"])
+                    cfg.set("Card", "ChipId", c.get("chip_id") or "7F5C9744F111111143262C3300040610")
+                    cfg.set("Card", "Name", c.get("name", "")[:40])
+                    cfg.set("Card", "InsertRequest", str(cfg.getint("Card", "InsertRequest", fallback=0) + 1))
+                ini_update(upd)
+                log(f"cartao escolhido na janela: {c.get('name')} ({code})")
+        else:
+            log("janela do Banapass: jogar sem cartao")
+    finally:
+        UI["last_card_close"] = time.time()
+        pause_game(False)
+        popup_lock.release()
+
+
+def backup_cards():
+    dst = os.path.join(CARDS, "backup", time.strftime("%Y%m%d-%H%M%S"))
+    os.makedirs(dst, exist_ok=True)
+    for n in os.listdir(CARDS):
+        if n.endswith(".json"):
+            shutil.copy2(os.path.join(CARDS, n), dst)
+    # mantém só os 20 backups mais recentes
+    bk = sorted(os.listdir(os.path.join(CARDS, "backup")))
+    for old in bk[:-20]:
+        shutil.rmtree(os.path.join(CARDS, "backup", old), ignore_errors=True)
+    return dst
+
+
+def pause_worker():
+    if not popup_lock.acquire(blocking=False):
+        return
+    try:
+        pause_game(True)
+        ans = run_popup("pause")
+        if ans == "quit":
+            with lock:
+                dst = backup_cards()
+            log(f"saindo: progresso dos cartoes salvo (copia em {dst})")
+            pause_game(False)
+            plat.kill_game()
+            return
+        log("pausa: continuar")
+    finally:
+        pause_game(False)
+        popup_lock.release()
+
+
+def h_ui(kind):
+    def h(path, req):
+        if kind == "card":
+            threading.Thread(target=card_prompt_worker, daemon=True).start()
+        elif kind == "pause":
+            threading.Thread(target=pause_worker, daemon=True).start()
+        elif kind == "inserted":
+            UI["inserted_at"] = time.time()
+            log("cartao encostado no leitor")
+        return [0]
+    return h
+
+HANDLERS = {
+    "/mkdx/cardprompt": h_ui("card"),
+    "/mkdx/pause": h_ui("pause"),
+    "/mkdx/cardinserted": h_ui("inserted"),
+    "/server/getStatus": h_status,
+    "/amid/getAmidInfo_bf": h_amid_info,
+    "/amid/getAmidInfo_af": h_amid_info,
+    "/amid/savePlayer": h_save_player,
+    "/amid/getOneTimeAmid": h_onetime_amid,
+    "/player/getData": h_player_get,
+    "/player/saveData": h_store("player_save"),
+    "/avatar/getData": h_default,
+}
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n) if n else b""
+        try:
+            req = json.loads(raw.decode("utf-8", "replace")) if raw.strip() else None
+        except Exception:
+            req = raw.decode("utf-8", "replace")
+        path = self.path
+        for p in ("/jp/", "/jp"):
+            if path.startswith(p) and not path.startswith("/jp/jp"):
+                pass
+        key = "/" + "/".join(path.strip("/").split("/")[-2:])
+        with lock:
+            try:
+                resp = HANDLERS.get(key, h_default)(key, req)
+            except Exception as e:
+                log(f"ERRO no handler {key}: {e!r}")
+                resp = [1]
+        body = json.dumps(resp, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        log(f"{path}  <- {json.dumps(req, ensure_ascii=False)[:1500]}")
+        log(f"{' ' * len(path)}  -> {body.decode()[:600]}")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST
+
+
+def prepare_cards():
+    os.makedirs(CARDS, exist_ok=True)
+    for c in load_cards():                 # corrige nomes gravados antes da conversão de Shift-JIS
+        if c.get("player_name_raw") and sjis_name(c["player_name_raw"]) != c.get("player_name"):
+            c["player_name"] = sjis_name(c["player_name_raw"]); save_card(c)
+
+
+def start(port=9201):
+    """Starts the server in a background thread; returns it (or None if the port is taken)."""
+    prepare_cards()
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    except OSError as e:
+        log(f"porta {port} ocupada ({e}); usando o servidor que ja esta rodando")
+        return None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log(f"servidor local em http://127.0.0.1:{port}  (cartoes em {CARDS})")
+    return srv
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="agdx server")
+    ap.add_argument("--port", type=int, default=9201)
+    a = ap.parse_args(argv)
+    prepare_cards()
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    log(f"servidor local em http://127.0.0.1:{a.port}  (cartoes em {CARDS})")
+    srv.serve_forever()

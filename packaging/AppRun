@@ -1,0 +1,6 @@
+#!/bin/sh
+# AppImage entry (also used when the AppImage is unpacked, as RecompLauncher does)
+HERE="${APPDIR:-$(cd "$(dirname "$0")" && pwd)}"
+export ARCADEGDX_INSTALL="$HERE"
+export ARCADEGDX_LAUNCHER="${APPIMAGE:-$HERE/AppRun}"
+exec "$HERE/bin/agdx/agdx" "$@"

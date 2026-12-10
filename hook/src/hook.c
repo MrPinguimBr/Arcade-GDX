@@ -1,0 +1,255 @@
+// mkdxhook - loader para Mario Kart Arcade GP DX (MK_AGP3_FINAL.exe) sem TeknoParrot.
+// Funciona como substituto do bngrw.dll: o jogo carrega esta DLL, que instala hooks na IAT
+// do executável e emula a placa de I/O JVS (COM3), o leitor Banapass e o objeto COM do ShareK.
+#define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
+#include <windows.h>
+#include <objbase.h>
+#include <oleauto.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include "hook.h"
+
+FILE *g_log;
+char g_dir[MAX_PATH];
+char g_ini[MAX_PATH];
+
+void hlog(const char *fmt, ...) {
+    if (!g_log) return;
+    va_list ap; va_start(ap, fmt);
+    SYSTEMTIME st; GetLocalTime(&st);
+    fprintf(g_log, "[%02d:%02d:%02d.%03d] ", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+    vfprintf(g_log, fmt, ap); fputc('\n', g_log); fflush(g_log);
+    va_end(ap);
+}
+
+// ---------------------------------------------------------------- IAT hooking
+int iat_hook(HMODULE mod, const char *dll, const char *func, void *repl, void **orig) {
+    BYTE *base = (BYTE*)mod;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY *dd = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dd->VirtualAddress) return 0;
+    int n = 0;
+    for (IMAGE_IMPORT_DESCRIPTOR *d = (void*)(base + dd->VirtualAddress); d->Name; d++) {
+        if (_stricmp((char*)base + d->Name, dll)) continue;
+        IMAGE_THUNK_DATA *ot = (void*)(base + (d->OriginalFirstThunk ? d->OriginalFirstThunk : d->FirstThunk));
+        IMAGE_THUNK_DATA *ft = (void*)(base + d->FirstThunk);
+        for (; ot->u1.AddressOfData; ot++, ft++) {
+            if (IMAGE_SNAP_BY_ORDINAL(ot->u1.Ordinal)) continue;
+            IMAGE_IMPORT_BY_NAME *ibn = (void*)(base + ot->u1.AddressOfData);
+            if (strcmp((char*)ibn->Name, func)) continue;
+            DWORD old;
+            VirtualProtect(&ft->u1.Function, 4, PAGE_READWRITE, &old);
+            if (orig && !*orig) *orig = (void*)ft->u1.Function;
+            ft->u1.Function = (DWORD_PTR)repl;
+            VirtualProtect(&ft->u1.Function, 4, old, &old);
+            n++;
+        }
+    }
+    if (!n) hlog("IAT: %s!%s nao encontrado", dll, func);
+    return n;
+}
+
+// ---------------------------------------------------------------- serial (JVS em COM3)
+static HANDLE g_jvs_handle;   // handle falso devolvido para COM3
+static HANDLE g_str_handle;   // handle falso para a STR PCB (motor do volante)
+static int g_str_port = 1;
+#define IS_FAKE(h) ((h) && ((h) == g_jvs_handle || (h) == g_str_handle))
+
+static HANDLE (WINAPI *o_CreateFileA)(LPCSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
+static BOOL (WINAPI *o_ReadFile)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
+static BOOL (WINAPI *o_WriteFile)(HANDLE, LPCVOID, DWORD, LPDWORD, LPOVERLAPPED);
+static BOOL (WINAPI *o_CloseHandle)(HANDLE);
+static BOOL (WINAPI *o_PurgeComm)(HANDLE, DWORD);
+static BOOL (WINAPI *o_GetCommState)(HANDLE, LPDCB);
+static BOOL (WINAPI *o_SetCommState)(HANDLE, LPDCB);
+static BOOL (WINAPI *o_GetCommTimeouts)(HANDLE, LPCOMMTIMEOUTS);
+static BOOL (WINAPI *o_SetCommTimeouts)(HANDLE, LPCOMMTIMEOUTS);
+static BOOL (WINAPI *o_SetupComm)(HANDLE, DWORD, DWORD);
+static BOOL (WINAPI *o_GetCommModemStatus)(HANDLE, LPDWORD);
+
+static int is_com_name(LPCSTR n, int *num) {
+    if (!n) return 0;
+    if (!strncmp(n, "\\\\.\\", 4)) n += 4;
+    if (_strnicmp(n, "COM", 3)) return 0;
+    *num = atoi(n + 3);
+    return 1;
+}
+
+static HANDLE WINAPI h_CreateFileA(LPCSTR name, DWORD acc, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD flags, HANDLE tmpl) {
+    int num;
+    if (is_com_name(name, &num)) {
+        if (num == 3) {
+            if (!g_jvs_handle) g_jvs_handle = CreateEventA(NULL, FALSE, FALSE, NULL);
+            jvs_reset();
+            hlog("CreateFileA(%s) -> JVS emulado (%p)", name, g_jvs_handle);
+            return g_jvs_handle;
+        }
+        if (num == g_str_port) {
+            if (!g_str_handle) g_str_handle = CreateEventA(NULL, FALSE, FALSE, NULL);
+            hlog("CreateFileA(%s) -> STR PCB emulada (%p)", name, g_str_handle);
+            return g_str_handle;
+        }
+        hlog("CreateFileA(%s) -> porta inexistente", name);
+        SetLastError(ERROR_FILE_NOT_FOUND);
+        return INVALID_HANDLE_VALUE;
+    }
+    return o_CreateFileA(name, acc, share, sa, disp, flags, tmpl);
+}
+
+static BOOL WINAPI h_ReadFile(HANDLE h, LPVOID buf, DWORD n, LPDWORD rd, LPOVERLAPPED ov) {
+    if (h && h == g_jvs_handle) {
+        DWORD got = jvs_read(buf, n);
+        if (rd) *rd = got;
+        return TRUE;
+    }
+    return o_ReadFile(h, buf, n, rd, ov);
+}
+
+static BOOL WINAPI h_WriteFile(HANDLE h, LPCVOID buf, DWORD n, LPDWORD wr, LPOVERLAPPED ov) {
+    if (h && h == g_jvs_handle) {
+        jvs_write(buf, n);
+        if (wr) *wr = n;
+        return TRUE;
+    }
+    return o_WriteFile(h, buf, n, wr, ov);
+}
+
+static BOOL WINAPI h_CloseHandle(HANDLE h) {
+    if (IS_FAKE(h)) return TRUE;
+    return o_CloseHandle(h);
+}
+#define FAKE_OK(name, ...) static BOOL WINAPI h_##name(HANDLE h, __VA_ARGS__)
+FAKE_OK(PurgeComm, DWORD f) { if (h == g_jvs_handle) { jvs_purge(f); return TRUE; } if (IS_FAKE(h)) return TRUE; return o_PurgeComm(h, f); }
+FAKE_OK(GetCommState, LPDCB d) {
+    if (IS_FAKE(h)) { memset(d, 0, sizeof *d); d->DCBlength = sizeof *d; d->BaudRate = 115200; d->ByteSize = 8; return TRUE; }
+    return o_GetCommState(h, d);
+}
+FAKE_OK(SetCommState, LPDCB d) { if (IS_FAKE(h)) return TRUE; return o_SetCommState(h, d); }
+FAKE_OK(GetCommTimeouts, LPCOMMTIMEOUTS t) { if (IS_FAKE(h)) { memset(t, 0, sizeof *t); return TRUE; } return o_GetCommTimeouts(h, t); }
+FAKE_OK(SetCommTimeouts, LPCOMMTIMEOUTS t) { if (IS_FAKE(h)) return TRUE; return o_SetCommTimeouts(h, t); }
+FAKE_OK(SetupComm, DWORD a, DWORD b) { if (IS_FAKE(h)) return TRUE; return o_SetupComm(h, a, b); }
+FAKE_OK(GetCommModemStatus, LPDWORD s) {
+    if (IS_FAKE(h)) { *s = MS_CTS_ON | MS_DSR_ON; return TRUE; }
+    return o_GetCommModemStatus(h, s);
+}
+
+// ---------------------------------------------------------------- STR PCB (E/S assíncrona com rotina de conclusão)
+static BOOL (WINAPI *o_ReadFileEx)(HANDLE, LPVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE);
+static BOOL (WINAPI *o_WriteFileEx)(HANDLE, LPCVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE);
+static BOOL (WINAPI *o_CancelIoEx)(HANDLE, LPOVERLAPPED);
+typedef struct { LPOVERLAPPED_COMPLETION_ROUTINE fn; LPOVERLAPPED ov; DWORD n; } apcjob;
+static void CALLBACK apc_complete(ULONG_PTR p) { apcjob *j = (apcjob*)p; j->fn(0, j->n, j->ov); free(j); }
+static void complete_later(LPOVERLAPPED_COMPLETION_ROUTINE fn, LPOVERLAPPED ov, DWORD n) {
+    if (ov) { ov->Internal = 0; ov->InternalHigh = n; }
+    if (!fn) return;
+    apcjob *j = malloc(sizeof *j); j->fn = fn; j->ov = ov; j->n = n;
+    HANDLE th = OpenThread(THREAD_SET_CONTEXT, FALSE, GetCurrentThreadId());
+    QueueUserAPC(apc_complete, th, (ULONG_PTR)j);
+    CloseHandle(th);
+}
+static int str_logged;
+static BOOL WINAPI h_WriteFileEx(HANDLE h, LPCVOID buf, DWORD n, LPOVERLAPPED ov, LPOVERLAPPED_COMPLETION_ROUTINE fn) {
+    if (h && h == g_str_handle) {
+        if (str_logged < 40) {
+            char t[128]; int o = 0; const uint8_t *b = buf;
+            for (DWORD i = 0; i < n && o < 120; i++) o += sprintf(t + o, "%02X ", b[i]);
+            hlog("STR <- %s", t); str_logged++;
+        }
+        complete_later(fn, ov, n);
+        return TRUE;
+    }
+    return o_WriteFileEx(h, buf, n, ov, fn);
+}
+static BOOL WINAPI h_ReadFileEx(HANDLE h, LPVOID buf, DWORD n, LPOVERLAPPED ov, LPOVERLAPPED_COMPLETION_ROUTINE fn) {
+    if (h && h == g_str_handle) {
+        static const char reply[] = "C01";
+        DWORD k = n < 3 ? n : 3;
+        memcpy(buf, reply, k);
+        Sleep(4);
+        complete_later(fn, ov, k);
+        return TRUE;
+    }
+    return o_ReadFileEx(h, buf, n, ov, fn);
+}
+static BOOL WINAPI h_CancelIoEx(HANDLE h, LPOVERLAPPED ov) {
+    if (IS_FAKE(h)) return TRUE;
+    return o_CancelIoEx(h, ov);
+}
+
+// ---------------------------------------------------------------- COM (CoCreateInstance)
+static HRESULT (WINAPI *o_CoCreateInstance)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
+static const GUID CLSID_IpcClient = {0xccc44b2a, 0x709a, 0x33a8, {0xa1, 0xb0, 0x5d, 0xbe, 0x25, 0xb1, 0x9c, 0x2c}};
+static const GUID CLSID_AMAuth    = {0x4603bb03, 0x058d, 0x43d9, {0xb9, 0x6f, 0x63, 0x9b, 0xe9, 0x08, 0xc1, 0xed}};
+
+static HRESULT WINAPI h_CoCreateInstance(REFCLSID clsid, LPUNKNOWN outer, DWORD ctx, REFIID iid, LPVOID *out) {
+    WCHAR s1[64], s2[64];
+    StringFromGUID2(clsid, s1, 64); StringFromGUID2(iid, s2, 64);
+    if (IsEqualGUID(clsid, &CLSID_IpcClient)) {
+        *out = ipc_create();
+        hlog("CoCreateInstance(IpcClient %ls, iid %ls) -> objeto falso", s1, s2);
+        return S_OK;
+    }
+    if (IsEqualGUID(clsid, &CLSID_AMAuth)) {
+        void *o = amauth_create(iid);
+        hlog("CoCreateInstance(AMAuth %ls, iid %ls) -> %s", s1, s2, o ? "objeto falso" : "nao suportado");
+        if (o) { *out = o; return S_OK; }
+        *out = NULL; return REGDB_E_CLASSNOTREG;
+    }
+    HRESULT hr = o_CoCreateInstance(clsid, outer, ctx, iid, out);
+    hlog("CoCreateInstance(%ls, ctx %lx, iid %ls) = %08lx", s1, ctx, s2, hr);
+    return hr;
+}
+
+// ---------------------------------------------------------------- debug strings do jogo -> log
+static void (WINAPI *o_OutputDebugStringA)(LPCSTR);
+static void WINAPI h_OutputDebugStringA(LPCSTR s) {
+    if (s && g_log) { fputs("  game: ", g_log); fputs(s, g_log); if (!strchr(s, '\n')) fputc('\n', g_log); fflush(g_log); }
+    o_OutputDebugStringA(s);
+}
+
+// ---------------------------------------------------------------- init
+static void install_hooks(void) {
+    HMODULE exe = GetModuleHandleA(NULL);
+#define H(dll, fn) iat_hook(exe, dll, #fn, (void*)h_##fn, (void**)&o_##fn)
+    H("KERNEL32.dll", CreateFileA);
+    H("KERNEL32.dll", ReadFile);
+    H("KERNEL32.dll", WriteFile);
+    H("KERNEL32.dll", CloseHandle);
+    H("KERNEL32.dll", PurgeComm);
+    H("KERNEL32.dll", GetCommState);
+    H("KERNEL32.dll", SetCommState);
+    H("KERNEL32.dll", GetCommTimeouts);
+    H("KERNEL32.dll", SetCommTimeouts);
+    H("KERNEL32.dll", SetupComm);
+    H("KERNEL32.dll", GetCommModemStatus);
+    H("KERNEL32.dll", OutputDebugStringA);
+    H("KERNEL32.dll", ReadFileEx);
+    H("KERNEL32.dll", WriteFileEx);
+    H("KERNEL32.dll", CancelIoEx);
+    H("ole32.dll", CoCreateInstance);
+#undef H
+    // funções que o jogo não importa diretamente mas que usamos como "original"
+    if (!o_CreateFileA) o_CreateFileA = CreateFileA;
+    patches_apply(exe);
+    net_hooks(exe);
+}
+
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(inst);
+        GetModuleFileNameA(NULL, g_dir, MAX_PATH);
+        char *p = strrchr(g_dir, '\\'); if (p) p[1] = 0;
+        char path[MAX_PATH];
+        snprintf(path, sizeof path, "%smkdxhook.log", g_dir);
+        g_log = fopen(path, "w");
+        snprintf(g_ini, sizeof g_ini, "%smkdxhook.ini", g_dir);
+        hlog("mkdxhook carregado. pasta: %s", g_dir);
+        config_load();
+        g_str_port = cfg_int("General", "StrComPort", 1);
+        install_hooks();
+        input_init();
+    }
+    return TRUE;
+}

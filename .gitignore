@@ -1,0 +1,7 @@
+hook/out/
+build/
+dist/
+recompdata/
+__pycache__/
+*.pyc
+*.spec

@@ -1,0 +1,151 @@
+"""Starts the game: local Banapass server, F:/G: data drives, Wine (+ gamescope) on Linux."""
+import configparser
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+from . import paths, plat, prepare
+
+
+def option(key, default):
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        c.read(paths.INI, encoding="utf-8")
+        return c.getint("Options", key, fallback=default)
+    except (configparser.Error, ValueError):
+        return default
+
+
+def server_port():
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        c.read(paths.INI, encoding="utf-8")
+        return c.getint("Banapass", "ServerPort", fallback=9201)
+    except (configparser.Error, ValueError):
+        return 9201
+
+
+def screen_size():
+    try:
+        out = subprocess.run(["xrandr", "--current"], capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r"current (\d+) x (\d+)", out)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+    except Exception:
+        pass
+    return None
+
+
+def link_drive(letter, target):
+    dd = os.path.join(paths.PFX, "dosdevices")
+    os.makedirs(dd, exist_ok=True)
+    os.makedirs(target, exist_ok=True)
+    p = os.path.join(dd, letter + ":")
+    if os.path.islink(p) and os.readlink(p) == target:
+        return
+    if os.path.lexists(p):
+        os.remove(p)
+    os.symlink(target, p)
+
+
+def linux_cmd():
+    link_drive("f", paths.SAVES_F)
+    link_drive("g", paths.SAVES_G)
+    cmd = ["wine", paths.GAME_EXE]
+    if shutil.which("gamemoderun"):
+        cmd = ["gamemoderun"] + cmd
+    # The game runs full screen at 1360x768. Without help, Wine changes the monitor's mode and an
+    # Alt+Tab leaves the picture stuck in the top-left corner. Inside gamescope the game sees a real
+    # 1360x768 screen and gamescope scales it to the whole monitor.
+    if option("Gamescope", 1) == 1 and shutil.which("gamescope") and os.environ.get("ARCADEGDX_NO_GAMESCOPE") != "1":
+        gs = ["gamescope", "-w", "1360", "-h", "768"]
+        size = screen_size()
+        if size:
+            gs += ["-W", str(size[0]), "-H", str(size[1])]
+        cmd = gs + ["-f", "-S", "fit", "--"] + cmd
+    return cmd, paths.wine_env()
+
+
+def windows_drives():
+    """The game keeps its data on F: and G:. Maps them to DATA with subst (no administrator needed)."""
+    made = []
+    for letter, target in (("F", paths.SAVES_F), ("G", paths.SAVES_G)):
+        os.makedirs(target, exist_ok=True)
+        root = letter + ":\\"
+        if os.path.exists(root):
+            out = subprocess.run(["subst"], capture_output=True, text=True, creationflags=plat.NO_WINDOW).stdout
+            if f"{letter}:\\: => {os.path.abspath(target)}".lower() in out.lower():
+                continue
+            raise prepare.Fail(f"Drive {letter}: is already in use on this PC, and the game keeps its data "
+                               f"on {letter}:. Free that letter (or change the other drive's letter) and play again.")
+        subprocess.run(["subst", f"{letter}:", os.path.abspath(target)], creationflags=plat.NO_WINDOW)
+        made.append(letter)
+    return made
+
+
+def message(text):
+    print(text, flush=True)
+    if paths.WINDOWS:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, text, paths.APP, 0x10)
+        except Exception:
+            pass
+    elif not sys.stdout or not sys.stdout.isatty():
+        for tool in (["kdialog", "--error", text], ["zenity", "--error", "--text", text]):
+            if shutil.which(tool[0]):
+                subprocess.run(tool, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                break
+
+
+def play(lang=None, extra=()):
+    if not prepare.is_built():
+        src = prepare.setting("source")
+        if not src:
+            return None                          # not built and no copy known: the caller opens the builder
+        rc = prepare.run(src, prepare.setting("lang", "en"))
+        if rc != 0:
+            message("Arcade GDX couldn't build the game. Open Arcade GDX and press Build to see why.")
+            return rc
+    if lang in ("en", "ja") and lang != prepare.read_mark().get("lang"):
+        got = prepare.set_language(lang)
+        m = prepare.read_mark(); m["lang"] = lang
+        import json
+        with open(paths.BUILD_MARK, "w", encoding="utf-8") as f:
+            json.dump(m, f)
+        prepare.save_settings(lang=lang)
+        if got != lang:
+            print("The English translation isn't downloaded yet: build again to get it.", flush=True)
+    prepare.install_loader()
+
+    from . import server
+    srv = server.start(server_port())
+    made = []
+    try:
+        if paths.WINDOWS:
+            made = windows_drives()
+            cmd, env = [os.path.join(paths.GAME, paths.GAME_EXE)], paths.child_env()
+        else:
+            cmd, env = linux_cmd()
+        cmd += list(extra)
+        p = subprocess.Popen(cmd, cwd=paths.GAME, env=env)
+        p.wait()
+        if not paths.WINDOWS:
+            try:
+                plat.run_quiet(["wineserver", "-w"], env=paths.wine_env(), timeout=20)
+            except subprocess.TimeoutExpired:
+                pass
+        return 0                                  # the arcade build has no meaningful exit codes
+    except prepare.Fail as e:
+        message(str(e))
+        return 1
+    except FileNotFoundError as e:
+        message(f"Couldn't start the game: {e}. On Linux, Wine must be installed.")
+        return 1
+    finally:
+        if srv:
+            srv.shutdown()
+        for letter in made:
+            subprocess.run(["subst", f"{letter}:", "/D"], creationflags=plat.NO_WINDOW)

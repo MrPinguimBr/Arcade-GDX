@@ -1,0 +1,193 @@
+<div align="center">
+
+<img src="packaging/arcadegdx.png" width="128" alt="Arcade GDX">
+
+# Arcade GDX
+
+**Mario Kart Arcade GP DX on Linux and Windows — no TeknoParrot, no cabinet, no online servers.**
+
+Your own copy of the game, a small loader that stands in for the arcade hardware, offline Banapass
+cards that keep your progress, controller setup in a window, and the English fan translation.
+
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
+[![Release](https://img.shields.io/github/v/release/MrPinguimBr/arcade-gdx?include_prereleases&label=release)](https://github.com/MrPinguimBr/arcade-gdx/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
+![Linux](https://img.shields.io/badge/Linux-tested-success)
+![Windows](https://img.shields.io/badge/Windows-experimental-orange)
+
+[Português (Brasil)](README.pt-BR.md)
+
+</div>
+
+> [!IMPORTANT]
+> **No game files are included, and none are downloaded.** You need your own dump of
+> *Mario Kart Arcade GP DX* **1.18.16 (JPN, 2018-12-18)**. Arcade GDX never changes it: it builds
+> its own game folder from it.
+
+## Features
+
+- 🕹️ **Plays without the cabinet.** The loader (`bngrw.dll`) emulates the JVS I/O board, the steering
+  wheel motor board, the Banapass card reader, the USB dongle and the store network, and skips
+  the camera and card-vendor checks.
+- 💳 **Offline Banapass.** A local server (127.0.0.1 only) answers the game the way the Banapassport
+  servers did. Each card is a file with its own player name, unlocks and progress; nothing goes
+  to the internet and no real card is copied or faked.
+- 🪪 **Pick your card when the game asks.** A window opens (the game pauses) to use, create or
+  delete a card, or play as a guest.
+- ⏸️ **Start + Select pauses** and asks whether to keep playing or save and quit.
+  Quitting backs up your cards first.
+- 🎮 **Controls in a window.** Keyboard, Xbox/PlayStation controllers and wheels, several inputs per
+  action, live meters. Changes apply while the game runs.
+- 🇺🇸 **English.** The [MKDX-English-Mod](https://github.com/Harmmmm/MKDX-English-Mod) fan translation,
+  downloaded and applied on your PC, with American spelling. Switch back to Japanese at any time.
+- 🎁 **QR promo characters and karts** unlocked; **race narrator** off. Both are options.
+- 🖥️ **Steady full screen on Linux.** With gamescope installed, Alt+Tab never leaves the picture
+  stuck in a corner.
+- 📦 **Portable.** Everything lives in one data folder (`recompdata`), so moving or backing up the
+  game is copying a folder.
+
+## Getting it
+
+### With RecompLauncher (easiest)
+
+Install **Arcade GDX** from [RecompLauncher](https://recomplauncher.com), point it at your game
+folder, and press Play. The launcher runs the build step for you and shows the options
+(language, narrator, Banapass picker, pause, gamescope) on the game's page.
+
+### By hand
+
+1. Download the release for your system from
+   [Releases](https://github.com/MrPinguimBr/arcade-gdx/releases):
+   - Linux: `ArcadeGDX-vX.Y.Z-Linux-x64.tar.gz` (or the `.AppImage`)
+   - Windows: `ArcadeGDX-vX.Y.Z-Windows-x64.zip`
+2. Unpack it anywhere you can write to, and start **ArcadeGDX** (`ArcadeGDX.sh` on Linux,
+   `ArcadeGDX.exe` on Windows).
+3. In the window, pick your game folder (the one with `MK_AGP3_FINAL.exe`), choose the language
+   and press **Build**. The first build takes a few minutes: it downloads the translation and, on
+   Linux, sets up Wine.
+4. Press **Play**. Later you can start the game directly with `ArcadeGDX --play`, or add a menu
+   shortcut with the ⭐ button.
+
+## Requirements
+
+| | Linux | Windows |
+| --- | --- | --- |
+| System | Any recent 64-bit distribution (glibc 2.35+) | Windows 10 or 11 |
+| Needed | **Wine** (a recent release), **winetricks**, **cabextract** | DirectX End-User Runtime (June 2010), Visual C++ 2010 (x86) |
+| Optional | **gamescope** (steady full screen), gamemode | — |
+| GPU | Vulkan 1.1 (the game runs through DXVK) | Direct3D 9 |
+
+Linux packages, for example: `sudo pacman -S wine winetricks cabextract gamescope` (Arch/CachyOS) or
+`sudo apt install wine winetricks cabextract` (Ubuntu/Debian). A copy of winetricks ships in the
+release in case your system has none.
+
+> [!NOTE]
+> **Windows support is experimental.** The loader is the same on both systems, but the Windows
+> build has not been tested on real Windows yet. The game keeps its data on drives `F:` and `G:`;
+> Arcade GDX maps them to its data folder with `subst`, so those letters must be free.
+> Reports are welcome in [Issues](https://github.com/MrPinguimBr/arcade-gdx/issues).
+
+## Default controls
+
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Steer | ← → | Left stick |
+| Accelerate / Brake | ↑ / ↓ | RT / LT |
+| Item / Confirm | Space | A |
+| Insert coin | 5 | Back / Select |
+| Start | Enter | Start |
+| Touch Banapass card | F3 | LB |
+| Pause (keep playing / save and quit) | Enter + 5 | Start + Select |
+| Test / Service (operator menu) | F1 / F2 | — |
+
+Change them in **Controls & Banapass** (`ArcadeGDX --config`).
+
+## Banapass cards
+
+- Cards are JSON files in `recompdata/cards/`. Create, rename, delete, import and export them in
+  **Controls & Banapass → Banapass**, or in the window that opens when the game asks for a card.
+- The game saves your progress **at the end of each race**. A race you quit halfway doesn't count.
+- Deleted cards go to `cards/lixeira/` (trash); quitting from the pause window keeps the last
+  20 backups in `cards/backup/`.
+
+## Where things go
+
+```
+recompdata/                ← next to the program, or the folder RecompLauncher gives
+├── game/                  the built game: links to your copy + patched files + loader
+│   ├── mkdxhook.ini       controls and options
+│   └── mkdxhook.log       loader log
+├── cards/                 Banapass cards (your progress)
+├── saves/F, saves/G       the game's own data drives
+├── pfx/                   Wine prefix (Linux)
+├── cache/                 the downloaded translation
+├── english-backup/        original bytes, to switch back to Japanese
+├── server.log             local Banapass server log
+└── arcadegdx.ini          the folder of your copy and the language
+```
+
+## How it works
+
+The game's own `bngrw.dll` (the card reader library) is replaced by the Arcade GDX loader. The game
+loads it at start, and the loader then:
+
+- answers the serial ports the cabinet boards use (JVS I/O on COM3, wheel board on COM1) with
+  keyboard and controller input read through XInput and winmm;
+- hands the game a valid dongle and the ShareK IPC object, fakes the store network for the game
+  only, and points ALL.Net and Banapassport requests (WinHTTP) at the local server;
+- patches a few checks in memory (camera, card vendor, first network authentication), each one
+  only after checking the original bytes, so another build of the game is left alone;
+- adds the options: promo items, narrator, the card window hook and the pause combo.
+
+On Linux the game runs through Wine with DXVK in a prefix of its own. The build step links your
+copy's files into `recompdata/game` and copies only the ~110 files the translation patches.
+Expect about 3 GB in `recompdata` with English (patched copies, the original bytes kept to go back
+to Japanese, the downloaded translation and, on Linux, the Wine prefix), and under 0.5 GB in Japanese.
+
+## Building from source
+
+```sh
+git clone https://github.com/MrPinguimBr/arcade-gdx && cd arcade-gdx
+hook/build.sh                       # needs MinGW: mingw-w64-gcc / gcc-mingw-w64-i686
+pip install PySide6-Essentials
+python3 run.py                      # the Arcade GDX window, straight from the source
+packaging/build-linux.sh            # Linux release (tar.gz + AppImage) in dist/
+```
+
+On Windows, `packaging\build-windows.ps1` makes the zip (it needs `hook\out\` from a MinGW build).
+Releases are built by GitHub Actions on every `v*` tag (`.github/workflows/release.yml`).
+
+| Path | What |
+| --- | --- |
+| `hook/src` | the loader (C, MinGW): JVS, wheel board, card reader, dongle, network, patches, options |
+| `agdx/` | the program (Python + Qt): build step, launcher, local server, settings and card windows |
+| `packaging/` | release scripts, AppImage files, icon |
+| `recomplauncher.json` | how RecompLauncher sets up and starts the game |
+
+## Troubleshooting
+
+- **The build says the exe isn't 1.18.16.** Only that build is supported; the loader's patches
+  check the original bytes and would do nothing on another version.
+- **winetricks fails.** It downloads DirectX and DXVK from their official sources: check your
+  connection and press Build again. Its output is in the build log.
+- **The picture sits in the top-left corner after Alt+Tab (Linux).** Install gamescope and keep
+  *Steady full screen* on.
+- **Logs:** `recompdata/game/mkdxhook.log` (loader) and `recompdata/server.log` (cards).
+
+## Credits
+
+- [MKDX-English-Mod](https://github.com/Harmmmm/MKDX-English-Mod) by Harmmmm, TattooHanz, Deidos,
+  Genjuro and Seam — the English translation Arcade GDX downloads and applies.
+- [Wine](https://www.winehq.org), [DXVK](https://github.com/doitsujin/dxvk),
+  [winetricks](https://github.com/Winetricks/winetricks), [gamescope](https://github.com/ValveSoftware/gamescope)
+  and [Qt for Python](https://www.qt.io/qt-for-python).
+- README layout inspired by the recomp projects on [RecompLauncher](https://recomplauncher.com),
+  like Hookshot.
+
+## Legal
+
+Arcade GDX is a fan project, not affiliated with or endorsed by Bandai Namco or Nintendo.
+*Mario Kart* is a trademark of Nintendo. No game code, data or assets are in this repository or
+its releases, and Arcade GDX does not connect to any Bandai Namco service: the Banapass server
+it runs is local and only for your own copy. Code is licensed under the [GPL-3.0](LICENSE).
