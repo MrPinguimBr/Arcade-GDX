@@ -10,8 +10,9 @@ import json, os, sys, time
 if os.name != "nt":
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")  # no X (XWayland) o "sempre no topo" funciona por cima do jogo
 from . import config as cfgmod                        # reaproveita os cartões e o tema do configurador
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QFont
+from .gamepad import Gamepads
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtGui import QFont, QKeyEvent
 from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QInputDialog, QLabel, QListWidget,
                                QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout)
 
@@ -26,6 +27,53 @@ class Popup(QDialog):
         self.setStyleSheet("QDialog{border:3px solid #e62828;border-radius:12px;}" + BIG +
                            "QListWidget{font-size:18px;} QListWidget::item{padding:8px;}")
         self.result_text = ""
+        self.pads = Gamepads()
+        self.pad_timer = QTimer(self); self.pad_timer.timeout.connect(self.on_pad); self.pad_timer.start(30)
+
+    # ---- controle: direcional/analógico move, A confirma, B volta, Start = ação principal
+    def key(self, k, w=None):
+        w = w or QApplication.focusWidget() or QApplication.activeWindow() or self
+        for t in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(w, QKeyEvent(t, k, Qt.NoModifier))
+
+    def on_pad(self):
+        for ev in self.pads.poll():
+            w = QApplication.focusWidget()
+            modal = QApplication.activeModalWidget()
+            mine = modal is None or modal is self      # nenhuma outra caixa (nome, confirmação) aberta
+            if ev in ("up", "down"):
+                if isinstance(w, QPushButton) and mine and hasattr(self, "list"):
+                    self.list.setFocus(); w = self.list
+                if isinstance(w, QPushButton):
+                    self.key(Qt.Key_Backtab if ev == "up" else Qt.Key_Tab, w)
+                else:
+                    self.key(Qt.Key_Up if ev == "up" else Qt.Key_Down, w)
+            elif ev in ("left", "right"):
+                if isinstance(w, QListWidget) and mine:
+                    (self.buttons[0] if ev == "right" else self.buttons[-1]).setFocus()
+                else:
+                    self.key(Qt.Key_Backtab if ev == "left" else Qt.Key_Tab, w)
+            elif ev == "ok":
+                if isinstance(w, QPushButton):
+                    if mine and self.pad_click(w):
+                        continue
+                    w.click()
+                else:
+                    self.key(Qt.Key_Return, w)
+            elif ev == "back":
+                self.key(Qt.Key_Escape, modal or self)
+            elif ev == "start" and mine:
+                self.pad_start()
+
+    def pad_click(self, button):
+        return False
+
+    def pad_start(self):
+        pass
+
+    def done(self, r):
+        self.pad_timer.stop(); self.pads.close()
+        super().done(r)
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -42,7 +90,9 @@ class CardPicker(Popup):
         lay = QVBoxLayout(self)
         t = QLabel("💳 <b>Qual Banapass você quer usar?</b>")
         t.setStyleSheet("font-size:24px;"); lay.addWidget(t)
-        lay.addWidget(QLabel("O jogo fica pausado enquanto você escolhe.  ↑↓ escolhe · Enter usa · Esc joga sem cartão"))
+        lay.addWidget(QLabel("O jogo fica pausado enquanto você escolhe.\n"
+                             "Teclado: ↑↓ escolhe · Enter usa · Esc joga sem cartão   ·   "
+                             "Controle: direcional escolhe · A confirma · Start usa · B joga sem cartão"))
         self.list = QListWidget(); self.list.itemActivated.connect(lambda *_: self.use())
         lay.addWidget(self.list, 1)
         row = QHBoxLayout()
@@ -51,7 +101,9 @@ class CardPicker(Popup):
         b_new = QPushButton("＋ Criar cartão novo"); b_new.clicked.connect(self.create)
         b_del = QPushButton("🗑 Apagar"); b_del.clicked.connect(self.delete)
         b_none = QPushButton("Jogar sem cartão"); b_none.clicked.connect(self.reject)
-        for b in (self.b_use, b_new, b_del, b_none): row.addWidget(b)
+        self.b_new = b_new
+        self.buttons = [self.b_use, b_new, b_del, b_none]
+        for b in self.buttons: row.addWidget(b)
         lay.addLayout(row)
         self.resize(820, 560)
         self.reload()
@@ -84,8 +136,18 @@ class CardPicker(Popup):
         if c:
             self.result_text = c["access_code"]; self.accept()
 
-    def create(self):
-        name, ok = QInputDialog.getText(self, "Novo cartão", "Nome do cartão:", text=f"Cartão {len(self.cards) + 1}")
+    def pad_click(self, button):
+        if button is self.b_new:              # no controle não dá para digitar: usa o nome padrão
+            self.create(ask=False); return True
+        return False
+
+    def pad_start(self):
+        self.use()
+
+    def create(self, ask=True):
+        name, ok = f"Cartão {len(self.cards) + 1}", True
+        if ask:
+            name, ok = QInputDialog.getText(self, "Novo cartão", "Nome do cartão:", text=name)
         if not ok: return
         c = {"name": name.strip() or "Cartão", "access_code": cfgmod.new_access_code({x["access_code"] for x in self.cards}),
              "chip_id": cfgmod.new_chip_id(), "created": int(time.time())}
@@ -118,6 +180,9 @@ class PauseBox(Popup):
         b_quit = QPushButton("⏏  Salvar e sair"); b_quit.clicked.connect(self.quit)
         b_quit.setStyleSheet("QPushButton{background:#e62828;color:white;font-weight:700;}")
         row.addWidget(b_go); row.addWidget(b_quit); lay.addLayout(row)
+        self.buttons = [b_go, b_quit]
+        hint = QLabel("Controle: ◀ ▶ escolhe · A confirma · B continua"); hint.setAlignment(Qt.AlignCenter)
+        hint.setStyleSheet("color:#aaa"); lay.addWidget(hint)
         b_go.setDefault(True); b_go.setFocus()
         self.resize(620, 260)
 

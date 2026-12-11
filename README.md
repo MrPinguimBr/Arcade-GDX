@@ -34,7 +34,7 @@ cards that keep your progress, controller setup in a window, and the English fan
   servers did. Each card is a file with its own player name, unlocks and progress; nothing goes
   to the internet and no real card is copied or faked.
 - 🪪 **Pick your card when the game asks.** A window opens (the game pauses) to use, create or
-  delete a card, or play as a guest.
+  delete a card, or play as a guest — with the keyboard, the mouse or a controller.
 - ⏸️ **Start + Select pauses** and asks whether to keep playing or save and quit.
   Quitting backs up your cards first.
 - 🎮 **Controls in a window.** Keyboard, Xbox/PlayStation controllers and wheels, several inputs per

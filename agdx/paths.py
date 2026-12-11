@@ -12,7 +12,7 @@ import os
 import sys
 
 APP = "Arcade GDX"
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 GAME_EXE = "MK_AGP3_FINAL.exe"
 # MK_AGP3_FINAL.exe of Mario Kart Arcade GP DX 1.18.16 (JPN, 2018-12-18): the only build the loader knows
 GAME_MD5 = "d37248b8711df6a92e04acef8f59a874"

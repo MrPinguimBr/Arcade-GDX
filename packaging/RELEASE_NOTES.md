@@ -9,6 +9,11 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### New in 1.0.3: controllers in the card and pause windows
+- The Banapass picker and the Start + Select pause window work with a controller: D-pad or stick to move,
+  A to confirm, B to go back (play without a card / keep playing), Start to use the selected card.
+  "Create new card" with a controller uses the default name. Works in RecompLauncher's Big Picture mode.
+
 ### New in 1.0.2: RecompLauncher Easy Setup
 - `recomplauncher.json` with the setup step's two ticks (English translation; Microsoft DirectX 9 / VC++ 2010 for Wine on Linux, with its license), `keeps_copy`, saves, logs and the game's options.
 - The built game is now a copy of yours (reflink or hard link where the disk allows, so usually no extra space) instead of links into it: it keeps playing if you move or delete your copy. The first start after updating builds once more.
