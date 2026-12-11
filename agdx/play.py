@@ -105,7 +105,7 @@ def play(lang=None, extra=()):
         src = prepare.setting("source")
         if not src:
             return None                          # not built and no copy known: the caller opens the builder
-        rc = prepare.run(src, prepare.setting("lang", "en"))
+        rc = prepare.run(src, prepare.setting("lang", "en"), accept_runtimes=prepare.prefix_ready())
         if rc != 0:
             message("Arcade GDX couldn't build the game. Open Arcade GDX and press Build to see why.")
             return rc

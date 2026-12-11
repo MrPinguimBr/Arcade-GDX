@@ -21,7 +21,7 @@ import zipfile
 from . import paths, plat
 
 # Change when the build makes something different (bumps make every player build again)
-BUILD_VERSION = 1
+BUILD_VERSION = 2   # 2: the game folder is a clone of the player's copy, no longer links to it
 PREFIX_VERSION = 1
 WINETRICKS_VERBS = ["d3dx9_43", "d3dx10_43", "d3dcompiler_43", "vcrun2010", "dxvk"]
 MOD_URL = "https://codeload.github.com/Harmmmm/MKDX-English-Mod/zip/refs/heads/master"
@@ -202,18 +202,38 @@ def set_language(lang):
 
 
 # ------------------------------------------------------------------ the built game folder
-def link_or_copy(src, dst):
-    if paths.WINDOWS:
+FICLONE = 0x40049409
+
+
+def clone_file(src, dst):
+    """A copy of the player's file that costs no extra space where the disk can share it.
+
+    1. a reflink (btrfs, XFS, bcachefs on Linux): an independent copy-on-write file;
+    2. a hard link (same disk): the same file under a second name;
+    3. a plain copy.
+    The game keeps playing if the player later deletes or moves their copy."""
+    if not paths.WINDOWS:
         try:
-            os.link(src, dst)           # same drive: a hard link, no extra space
-        except OSError:
-            shutil.copy2(src, dst)
-    else:
-        os.symlink(src, dst)
+            import fcntl
+            with open(src, "rb") as fs, open(dst, "wb") as fd:
+                fcntl.ioctl(fd.fileno(), FICLONE, fs.fileno())
+            shutil.copystat(src, dst)
+            return "reflink"
+        except (OSError, ImportError):
+            try:
+                os.remove(dst)
+            except OSError:
+                pass
+    try:
+        os.link(src, dst)
+        return "link"
+    except OSError:
+        shutil.copy2(src, dst)
+        return "copy"
 
 
 def assemble(source, copy_set, lo, hi):
-    """DATA/game = links to every file of the player's copy, real copies of the files we patch."""
+    """DATA/game = the player's game, cloned file by file; the files we patch are real copies."""
     files = []
     for root, dirs, names in os.walk(source):
         dirs[:] = [d for d in dirs if d != "recompdata"]
@@ -221,6 +241,7 @@ def assemble(source, copy_set, lo, hi):
             files.append(os.path.relpath(os.path.join(root, n), source))
     total = len(files) or 1
     os.makedirs(paths.GAME, exist_ok=True)
+    kinds = {}
     for i, rel in enumerate(files):
         low = rel.replace("\\", "/").lower()
         base = os.path.basename(low)
@@ -230,20 +251,38 @@ def assemble(source, copy_set, lo, hi):
         src = os.path.join(source, rel)
         dst = os.path.join(paths.GAME, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.islink(dst):                  # builds before 1.0.2 linked to the player's copy
+            os.remove(dst)
         if low in copy_set:
-            if os.path.islink(dst) or not os.path.exists(dst) or (paths.WINDOWS and os.stat(dst).st_nlink > 1):
+            if not os.path.exists(dst) or os.stat(dst).st_nlink > 1:
                 if os.path.lexists(dst):
                     os.remove(dst)
                 shutil.copy2(src, dst)
-        elif os.path.islink(dst):
-            if os.readlink(dst) != src:
-                os.remove(dst)
-                link_or_copy(src, dst)
+                kinds["copy"] = kinds.get("copy", 0) + 1
         elif not os.path.exists(dst):
-            link_or_copy(src, dst)
-        if i % 500 == 0:
+            k = clone_file(src, dst)
+            kinds[k] = kinds.get(k, 0) + 1
+        if i % 250 == 0:
             progress(lo + (hi - lo) * i / total, f"Building the game folder ({i}/{total} files)")
+    if kinds.get("copy", 0) > len(copy_set) + 50:
+        say("Your copy is on another disk (or one that can't share files), so the game was copied whole.")
     progress(hi, f"Built the game folder ({total} files)")
+
+
+def refresh_patched(source, copy_set):
+    """A build that stopped halfway through the translation: put the original files back first."""
+    if english_applied() or not os.path.isdir(paths.BACKUP):
+        return
+    say("The last build stopped while translating: starting the translated files over.")
+    if source:
+        for root, dirs, names in os.walk(source):
+            for n in names:
+                rel = os.path.relpath(os.path.join(root, n), source)
+                if rel.replace("\\", "/").lower() in copy_set:
+                    dst = os.path.join(paths.GAME, rel)
+                    if os.path.lexists(dst):
+                        os.remove(dst)
+    shutil.rmtree(paths.BACKUP, ignore_errors=True)
 
 
 def install_loader():
@@ -359,28 +398,42 @@ def check_windows_runtimes():
 
 
 # ------------------------------------------------------------------ the whole step
-def prepare(source, lang="en", force=False):
-    source = check_source(source)
+def prepare(source, lang="en", force=False, accept_runtimes=False):
+    """source None: build again from the game Arcade GDX already keeps (RecompLauncher's keeps_copy)."""
+    in_place = not source
+    if in_place:
+        if not os.path.exists(os.path.join(paths.GAME, paths.GAME_EXE)):
+            raise WrongInput("Arcade GDX hasn't kept a game yet. Pick your Mario Kart Arcade GP DX folder.")
+        if md5(os.path.join(paths.GAME, paths.GAME_EXE)) != paths.GAME_MD5:
+            raise WrongInput("The game Arcade GDX keeps isn't 1.18.16 anymore. Pick your copy again.")
+    else:
+        source = check_source(source)
     mark = read_mark()
-    if not force and mark.get("build") == BUILD_VERSION and mark.get("source") == source \
+    if not force and mark.get("build") == BUILD_VERSION and (in_place or mark.get("source") == source) \
             and mark.get("lang") == lang and is_built():
         install_loader()                         # a new release may bring a new loader
         progress(1, "Already built")
         return 0
+    if not paths.WINDOWS and not prefix_ready() and not accept_runtimes:
+        raise Fail("The build installs Microsoft's DirectX 9 and Visual C++ 2010 runtimes in the game's own "
+                   "Wine prefix, under Microsoft's license. Accept it to go on "
+                   "(--accept-microsoft-runtimes, or the tick on the setup screen).")
     if os.path.exists(paths.BUILD_MARK):
         os.remove(paths.BUILD_MARK)
-    if mark.get("source") and mark.get("source") != source:
-        # another copy of the game: start the patched files over
-        shutil.rmtree(paths.BACKUP, ignore_errors=True)
-    save_settings(source=source, lang=lang)
-    progress(0.02, f"Found Mario Kart Arcade GP DX 1.18.16 in {source}")
+    if not in_place:
+        save_settings(source=source, lang=lang)
+        progress(0.02, f"Found Mario Kart Arcade GP DX 1.18.16 in {source}")
+    else:
+        progress(0.02, "Building again from the game Arcade GDX keeps")
 
     have_mod = fetch_mod(0.03, 0.30) if lang == "en" else os.path.exists(os.path.join(paths.MOD, "files.csv"))
     copy_set = set()
     if have_mod:
         from . import english
         copy_set = {t.replace("\\", "/").lower() for t in english.targets(paths.MOD)}
-    assemble(source, copy_set, 0.30, 0.45)
+    refresh_patched(None if in_place else source, copy_set)
+    if not in_place:
+        assemble(source, copy_set, 0.30, 0.45)
     progress(0.46, "Installing the Arcade GDX loader")
     install_loader()
 
@@ -397,16 +450,16 @@ def prepare(source, lang="en", force=False):
     for d in (paths.CARDS, paths.SAVES_F, paths.SAVES_G):
         os.makedirs(d, exist_ok=True)
     with open(paths.BUILD_MARK, "w", encoding="utf-8") as f:
-        json.dump({"build": BUILD_VERSION, "source": source, "lang": lang, "version": paths.VERSION,
-                   "time": int(time.time())}, f)
+        json.dump({"build": BUILD_VERSION, "source": mark.get("source") if in_place else source, "lang": lang,
+                   "version": paths.VERSION, "time": int(time.time())}, f)
     progress(1, "Ready to play")
     return 0
 
 
-def run(source, lang="en", force=False):
+def run(source, lang="en", force=False, accept_runtimes=False):
     """Command-line entry: exit codes and messages for RecompLauncher's setup step."""
     try:
-        return prepare(source, lang, force)
+        return prepare(source, lang, force, accept_runtimes)
     except WrongInput as e:
         print(f"wrong-input game {e}", flush=True)
         print(str(e), flush=True)

@@ -34,6 +34,8 @@ PT = {
     "Your copy is never changed: Arcade GDX builds its own game folder from it and keeps everything in its data folder.":
         "A sua cópia nunca é alterada: o Arcade GDX monta a própria pasta do jogo a partir dela e guarda tudo na pasta de dados.",
     "Shortcut added to your applications menu.": "Atalho adicionado ao menu de aplicativos.",
+    "Build installs Microsoft's DirectX 9 and Visual C++ 2010 runtimes in the game's own Wine prefix (winetricks), under Microsoft's license.":
+        "O build instala o DirectX 9 e o Visual C++ 2010 da Microsoft no Wine do jogo (winetricks), sob a licença da Microsoft.",
 }
 
 
@@ -57,6 +59,9 @@ class Builder(QMainWindow):
         note = QLabel(tr("Your copy is never changed: Arcade GDX builds its own game folder from it and keeps everything in its data folder."))
         note.setWordWrap(True); note.setStyleSheet("color:#aaa"); lay.addWidget(note)
 
+        if not paths.WINDOWS:
+            lic = QLabel(tr("Build installs Microsoft's DirectX 9 and Visual C++ 2010 runtimes in the game's own Wine prefix (winetricks), under Microsoft's license."))
+            lic.setWordWrap(True); lic.setStyleSheet("color:#aaa"); lay.addWidget(lic)
         lay.addWidget(QLabel("<b>" + tr("Your copy of the game") + "</b>"))
         row = QHBoxLayout()
         self.src = QLineEdit(prepare.setting("source"))
@@ -84,7 +89,7 @@ class Builder(QMainWindow):
         b_cfg = QPushButton("🎮 " + tr("Controls & Banapass")); b_cfg.clicked.connect(self.config)
         b_dir = QPushButton("📁 " + tr("Data folder")); b_dir.clicked.connect(lambda: plat.open_folder(paths.DATA))
         row.addWidget(self.b_build); row.addWidget(b_cfg); row.addWidget(b_dir)
-        if not paths.WINDOWS:
+        if not paths.WINDOWS and os.environ.get("RECOMPLAUNCHER") != "1":
             b_sc = QPushButton("⭐ " + tr("Desktop shortcut")); b_sc.clicked.connect(self.shortcut); row.addWidget(b_sc)
         row.addStretch(1); row.addWidget(self.b_play)
         lay.addLayout(row)
@@ -120,7 +125,8 @@ class Builder(QMainWindow):
         self.proc.setProcessEnvironment(env)
         self.proc.readyReadStandardOutput.connect(self.on_out)
         self.proc.finished.connect(self.on_done)
-        cmd = paths.self_cmd("--prepare", f"--game={src}", f"--lang={self.lang.currentData()}", "--force")
+        cmd = paths.self_cmd("--prepare", f"--game={src}", f"--lang={self.lang.currentData()}", "--force",
+                             "--accept-microsoft-runtimes")
         self.proc.start(cmd[0], cmd[1:])
 
     def on_out(self):

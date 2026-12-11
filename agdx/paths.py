@@ -12,7 +12,7 @@ import os
 import sys
 
 APP = "Arcade GDX"
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 GAME_EXE = "MK_AGP3_FINAL.exe"
 # MK_AGP3_FINAL.exe of Mario Kart Arcade GP DX 1.18.16 (JPN, 2018-12-18): the only build the loader knows
 GAME_MD5 = "d37248b8711df6a92e04acef8f59a874"
@@ -95,6 +95,11 @@ def wine_env(extra=None):
         "WINEPREFIX": PFX,
         "WINEDEBUG": env.get("WINEDEBUG", "-all"),
         "DXVK_LOG_LEVEL": env.get("DXVK_LOG_LEVEL", "none"),
+        # shader caches stay in the data folder, not in ~/.cache
+        "DXVK_STATE_CACHE_PATH": os.path.join(CACHE, "dxvk"),
+        "MESA_SHADER_CACHE_DIR": os.path.join(CACHE, "mesa"),
+        "__GL_SHADER_DISK_CACHE_PATH": os.path.join(CACHE, "nvidia"),
+        "XDG_CACHE_HOME": os.path.join(CACHE, "xdg"),
         # no menu entries / file associations in the player's desktop, no Mono/Gecko prompts
         "WINEDLLOVERRIDES": "winemenubuilder.exe=d;mscoree=d;mshtml=d",
         # keeps Wine from mapping the player's disks onto F:/G:, which the game uses for its data

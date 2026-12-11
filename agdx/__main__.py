@@ -2,7 +2,8 @@
 
   ArcadeGDX                               the Arcade GDX window (pick your copy, Build, Play)
   ArcadeGDX --prepare --game=DIR          build without a window (prints `progress` lines)
-           [--lang=en|ja] [--force]
+           [--lang=en|ja] [--force]       without --game: build again from the game it keeps
+           [--accept-microsoft-runtimes]  Linux: lets winetricks install DirectX 9 / VC++ 2010 in Wine
   ArcadeGDX --play [--lang=en|ja]         play (builds first if needed)
   ArcadeGDX --config                      controls, Banapass cards and options
   --data DIR                              where everything goes (default: recompdata beside the program;
@@ -51,6 +52,17 @@ def _pop(argv, flag, has_value=False):
     return None
 
 
+def _pop_all(argv, flag):
+    """--flag=value given several times (RecompLauncher adds an option's args after the step's own):
+    the last one wins."""
+    last = None
+    while True:
+        v = _pop(argv, flag, True)
+        if v is None:
+            return last
+        last = v
+
+
 def main(argv=None):
     _fix_stdio()
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -75,14 +87,15 @@ def main(argv=None):
 
     from . import paths
     os.makedirs(paths.DATA, exist_ok=True)
-    lang = _pop(argv, "--lang", True)
+    lang = _pop_all(argv, "--lang")
     if _pop(argv, "--prepare"):
         from . import prepare
         game = _pop(argv, "--game", True)
         force = bool(_pop(argv, "--force"))
-        if not game:
-            game = prepare.setting("source")
-        return prepare.run(game, lang or prepare.setting("lang", "en"), force)
+        accept = bool(_pop(argv, "--accept-microsoft-runtimes"))
+        if not game and not os.path.exists(os.path.join(paths.GAME, paths.GAME_EXE)):
+            game = prepare.setting("source")     # nothing kept yet: the copy picked last time
+        return prepare.run(game or None, lang or prepare.setting("lang", "en"), force, accept)
     if _pop(argv, "--config"):
         from . import config
         return config.main() or 0
