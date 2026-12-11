@@ -9,7 +9,7 @@ import configparser, json, os, random, shutil, subprocess, sys, time
 
 from PySide6.QtCore import QEvent, QObject, QProcessEnvironment, Qt, QProcess, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPalette
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout, QGroupBox,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QGroupBox,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
                                QRadioButton, QScrollArea, QSlider, QSpinBox, QTabWidget, QToolButton, QVBoxLayout,
@@ -765,6 +765,27 @@ class MainWindow(QMainWindow):
             oo.addWidget(cb); self.opts[key] = cb
         side.addWidget(og)
 
+        vg = QGroupBox(tx("Vídeo")); vl = QGridLayout(vg)
+        self.v_limit = QCheckBox(tx("Limitar a 60 quadros por segundo (velocidade certa)"))
+        self.v_limit.setToolTip(tx("O jogo anda um passo por quadro, como no gabinete (60 Hz). Sem o limite, num monitor "
+                                   "de 120/144 Hz ele corre rápido demais."))
+        self.v_limit.setChecked(self.cfg.getint("Video", "FpsLimit", fallback=60) > 0)
+        self.v_vsync = QCheckBox(tx("VSync (sem cortes na imagem)"))
+        self.v_vsync.setToolTip(tx("Desligado: menos atraso nos controles, mas a imagem pode cortar. "
+                                   "A velocidade fica certa de qualquer jeito com o limite de 60 quadros."))
+        self.v_vsync.setChecked(self.cfg.getint("Video", "VSync", fallback=1) == 1)
+        self.v_mode = QComboBox()
+        for val, text in (("auto", "Automático"), ("1", "Tela cheia em janela sem borda"), ("0", "Tela cheia exclusiva")):
+            self.v_mode.addItem(tx(text), val)
+        cur = self.cfg.get("Video", "Borderless", fallback="auto").strip().lower()
+        self.v_mode.setCurrentIndex(max(0, self.v_mode.findData(cur)))
+        self.v_mode.setToolTip(tx("Windows. Automático = janela sem borda no Windows; no Linux o gamescope cuida disso."))
+        vl.addWidget(self.v_limit, 0, 0, 1, 2); vl.addWidget(self.v_vsync, 1, 0, 1, 2)
+        vl.addWidget(QLabel(tx("Modo de tela (Windows)")), 2, 0); vl.addWidget(self.v_mode, 2, 1)
+        self.v_limit.toggled.connect(self.on_opt); self.v_vsync.toggled.connect(self.on_opt)
+        self.v_mode.currentIndexChanged.connect(self.on_opt)
+        side.addWidget(vg)
+
         lang = QGroupBox(tx("Idioma do jogo")); lg = QVBoxLayout(lang)
         self.rb_en = QRadioButton(tx("Inglês (EUA) — tradução de fãs MKDX-English-Mod"))
         self.rb_jp = QRadioButton(tx("Japonês (original)"))
@@ -823,6 +844,11 @@ class MainWindow(QMainWindow):
         self.cfg.set("General", "InputOnlyWhenFocused", "1" if self.focus.isChecked() else "0")
         if hasattr(self, "opts"):
             for k, cb in self.opts.items(): self.cfg.set("Options", k, "1" if cb.isChecked() else "0")
+        if hasattr(self, "v_mode"):
+            if not self.cfg.has_section("Video"): self.cfg.add_section("Video")
+            self.cfg.set("Video", "FpsLimit", "60" if self.v_limit.isChecked() else "0")
+            self.cfg.set("Video", "VSync", "1" if self.v_vsync.isChecked() else "0")
+            self.cfg.set("Video", "Borderless", self.v_mode.currentData())
         # o servidor local também grava o [Card] (janela de escolha): não sobrescrever com valor velho
         if hasattr(self, "_ini_mtime") and os.path.exists(INI) and os.path.getmtime(INI) != self._ini_mtime:
             disk = configparser.ConfigParser(interpolation=None, strict=False); disk.optionxform = str

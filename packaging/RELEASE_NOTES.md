@@ -9,6 +9,13 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### Fixed in 1.0.11: game too fast on 120/144 Hz monitors
+- The game moves one step per frame, like the cabinet at 60 Hz, so on a 144 Hz monitor it ran 2.4x
+  too fast ([#8](https://github.com/MrPinguimBr/Arcade-GDX/issues/8)). The loader now holds it at
+  60 frames per second, whatever the monitor.
+- New **Video** options in the Controls window: the 60 fps limit, VSync (off = less input lag), and the
+  screen mode on Windows (automatic, borderless full screen or exclusive full screen).
+
 ### Fixed in 1.0.10: Windows start-up problems (untested on real Windows yet, please report back)
 - **"Could not find any compatible Direct3D devices"** ([#1](https://github.com/MrPinguimBr/arcade-gdx/issues/1)):
   the game starts with Direct3D 10, and 1.0.5 only added the cabinet's 1360x768 mode to Direct3D 9.

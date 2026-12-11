@@ -52,12 +52,17 @@ _call_cb4:
 
 
     .globl _present_stub
-# Substitui 0x841C27..0x841C31 (chamada de IDXGISwapChain::Present). Com g_turbo != 0, SyncInterval = 0
-# (sem esperar o vsync), para os quadros do boot passarem mais rapido.
+# Substitui 0x841C27..0x841C31 (chamada de IDXGISwapChain::Present).
+#  - g_turbo != 0 (carregamento do boot) ou g_novsync != 0: SyncInterval = 0 (sem esperar o vsync);
+#  - depois do Present, frame_pace() segura o jogo em 60 quadros por segundo: a logica do jogo anda
+#    um passo por quadro, e num monitor de 144 Hz com vsync ele corria 2,4x mais rapido (issue #8).
 _present_stub:
     incl _g_frames
     cmpl $0, _g_turbo
+    jne 2f
+    cmpl $0, _g_novsync
     je 1f
+2:
     xor %eax, %eax
 1:
     mov (%ebx), %ecx
@@ -66,6 +71,9 @@ _present_stub:
     push %eax
     push %ebx
     call *%edx
+    push %eax
+    call _frame_pace
+    pop %eax
     jmp *_present_ret
 
     .globl _seq_stub

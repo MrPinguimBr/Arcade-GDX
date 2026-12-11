@@ -146,6 +146,33 @@ static DWORD WINAPI seq_watch(LPVOID p) {
     return 0;
 }
 extern void present_stub(void);
+// ---------------------------------------------------------------- limite de quadros (issue #8)
+volatile int g_novsync; static int g_fps;
+static LARGE_INTEGER pace_freq, pace_next;
+void __cdecl frame_pace(void) {
+    if (g_turbo || g_fps <= 0) return;
+    LARGE_INTEGER now; QueryPerformanceCounter(&now);
+    LONGLONG period = pace_freq.QuadPart / g_fps;
+    if (!pace_next.QuadPart || now.QuadPart - pace_next.QuadPart > period * 4) { pace_next.QuadPart = now.QuadPart + period; return; }
+    for (;;) {
+        QueryPerformanceCounter(&now);
+        LONGLONG left = pace_next.QuadPart - now.QuadPart;
+        if (left <= 0) break;
+        LONGLONG ms = left * 1000 / pace_freq.QuadPart;
+        if (ms > 2) Sleep((DWORD)(ms - 2)); else if (ms > 0) Sleep(0); else YieldProcessor();
+    }
+    pace_next.QuadPart += period;
+}
+static int install_present(void) {
+    if (present_ret) return 1;
+    uint8_t *at = EVA(0x841C27);
+    if (!bytes_eq(at, "8B0B8B5120565053FFD2")) return 0;
+    present_ret = EVA(0x841C31);
+    uint8_t j[10] = { 0xE9, 0,0,0,0, 0x90,0x90,0x90,0x90,0x90 };
+    int32_t rel = (int32_t)((uintptr_t)present_stub - ((uintptr_t)at + 5)); memcpy(j + 1, &rel, 4);
+    put_bytes(at, j, 10);
+    return 1;
+}
 void options_apply(HMODULE exe) {
     ex = (uint8_t*)exe;
     // Narrador (clLiveSound): o update por quadro pula a fila de falas quando [obj+0x1518]==0.
@@ -168,14 +195,16 @@ void options_apply(HMODULE exe) {
         uint8_t *at = EVA(0x866FFD);
         if (n > 1 && bytes_eq(at, "566A016A01")) { uint8_t v = (uint8_t)n; put_bytes(at + 2, &v, 1); }
         else n = 1;
-        at = EVA(0x841C27);
-        if (bytes_eq(at, "8B0B8B5120565053FFD2")) {
-            present_ret = EVA(0x841C31);
-            uint8_t j[10] = { 0xE9, 0,0,0,0, 0x90,0x90,0x90,0x90,0x90 };
-            int32_t rel = (int32_t)((uintptr_t)present_stub - ((uintptr_t)at + 5)); memcpy(j + 1, &rel, 4);
-            put_bytes(at, j, 10); g_turbo = 1;
-        }
+        if (install_present()) g_turbo = 1;
         hlog("opcao: boot rapido (%d threads de carregamento%s)", n, g_turbo ? ", sem vsync no boot" : ", vsync NAO alterado");
+    }
+    // Video: limite de quadros (padrao 60, como no gabinete; 0 = sem limite) e vsync
+    g_fps = cfg_int("Video", "FpsLimit", 60);
+    g_novsync = !cfg_int("Video", "VSync", 1);
+    if ((g_fps > 0 || g_novsync) && install_present()) {
+        QueryPerformanceFrequency(&pace_freq);
+        timeBeginPeriod(1);
+        hlog("video: limite de %d quadros por segundo, vsync %s", g_fps, g_novsync ? "desligado" : "ligado");
     }
     g_skip_notice = cfg_int("Options", "SkipNotice", 1);
     {   uint8_t *at = EVA(0x7551F7);

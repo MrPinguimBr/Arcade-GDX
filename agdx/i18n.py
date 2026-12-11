@@ -52,7 +52,20 @@ EN = {
     "Botões extras": "Extra buttons",
     "Cima": "Up", "Baixo": "Down", "Esquerda": "Left", "Direita": "Right",
     "Botão 1": "Button 1", "Botão 2": "Button 2", "Botão 3": "Button 3",
-    "Botão Mario": "Mario button", "Botão 1 (Enter do menu de teste)": "Button 1 (test menu Enter)",
+    "Botão Mario": "Mario button",
+    "Vídeo": "Video",
+    "Limitar a 60 quadros por segundo (velocidade certa)": "Limit to 60 frames per second (right game speed)",
+    "O jogo anda um passo por quadro, como no gabinete (60 Hz). Sem o limite, num monitor de 120/144 Hz ele corre rápido demais.":
+        "The game moves one step per frame, like the cabinet (60 Hz). Without the limit it runs too fast on a 120/144 Hz monitor.",
+    "VSync (sem cortes na imagem)": "VSync (no tearing)",
+    "Desligado: menos atraso nos controles, mas a imagem pode cortar. A velocidade fica certa de qualquer jeito com o limite de 60 quadros.":
+        "Off: less input lag, but the picture may tear. The 60-frame limit keeps the speed right either way.",
+    "Automático": "Automatic",
+    "Tela cheia em janela sem borda": "Borderless full screen",
+    "Tela cheia exclusiva": "Exclusive full screen",
+    "Windows. Automático = janela sem borda no Windows; no Linux o gamescope cuida disso.":
+        "Windows. Automatic = borderless window on Windows; on Linux gamescope takes care of it.",
+    "Modo de tela (Windows)": "Screen mode (Windows)", "Botão 1 (Enter do menu de teste)": "Button 1 (test menu Enter)",
     "Item (botão direito do volante)": "Item (right wheel button)",
     # binding names (config.describe)
     "clique analógico esq.": "left stick click",
