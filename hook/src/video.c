@@ -4,14 +4,20 @@
 // and asks Direct3D for exclusive full screen in it. Most PC monitors don't list 1360x768, so on
 // Windows the game stops with "Could not find any compatible Direct3D devices".
 //
-// With [Video] Borderless = 1 (auto, the default, means on for Windows and off under Wine, where Wine
-// and gamescope handle the mode by themselves), the loader:
-//   * adds 1360x768 to the display modes Direct3D reports, so DXUT finds its mode;
+// The game draws with Direct3D 10 (DXGI swap chain); DXUT can also look at Direct3D 9. With
+// [Video] Borderless = 1 (auto, the default, means on for Windows and off under Wine, where Wine and
+// gamescope handle the mode by themselves), the loader:
+//   * adds 1360x768 to the display modes Direct3D 9 and DXGI report, so DXUT finds its mode (#1:
+//     1.0.5 to 1.0.9 only did it for Direct3D 9, and the game kept stopping on Windows);
 //   * creates the device windowed instead of exclusive full screen, in a borderless window that
 //     covers the monitor. Direct3D stretches the 1360x768 picture to it, and Alt+Tab is instant.
 #define COBJMACROS
 #include "hook.h"
 #include <d3d9.h>
+#include <dxgi.h>
+#include <d3d10.h>
+
+int iat_hook_quiet(HMODULE mod, const char *dll, const char *func, void *repl, void **orig);  // hook.c
 
 #define GAME_W 1360
 #define GAME_H 768
@@ -174,6 +180,176 @@ static HRESULT WINAPI h_CreateDeviceEx(IDirect3D9Ex *d, UINT ad, D3DDEVTYPE t, H
     return r;
 }
 
+
+// ---------------------------------------------------------------- Direct3D 10 / DXGI
+// DXUT loads dxgi.dll and d3d10.dll itself and asks for CreateDXGIFactory / D3D10CreateDevice* with
+// GetProcAddress, so the loader wraps what GetProcAddress hands the exe. Vtable slots:
+//   IDXGIFactory: 7 EnumAdapters, 10 CreateSwapChain, 12 EnumAdapters1 (IDXGIFactory1)
+//   IDXGIAdapter: 7 EnumOutputs      IDXGIOutput: 8 GetDisplayModeList
+//   IDXGISwapChain: 10 SetFullscreenState
+typedef HRESULT (WINAPI *CreateFactory_t)(REFIID, void **);
+typedef HRESULT (WINAPI *EnumAdapters_t)(void *, UINT, void **);
+typedef HRESULT (WINAPI *EnumOutputs_t)(void *, UINT, void **);
+typedef HRESULT (WINAPI *ModeList_t)(void *, DXGI_FORMAT, UINT, UINT *, DXGI_MODE_DESC *);
+typedef HRESULT (WINAPI *CreateSwapChain_t)(void *, IUnknown *, DXGI_SWAP_CHAIN_DESC *, void **);
+typedef HRESULT (WINAPI *SetFullscreen_t)(void *, BOOL, void *);
+typedef HRESULT (WINAPI *D3D10DevSwap_t)(void *, UINT, HMODULE, UINT, UINT, DXGI_SWAP_CHAIN_DESC *, void **, void **);
+typedef HRESULT (WINAPI *D3D10DevSwap1_t)(void *, UINT, HMODULE, UINT, UINT, UINT, DXGI_SWAP_CHAIN_DESC *, void **, void **);
+
+static CreateFactory_t o_CreateDXGIFactory, o_CreateDXGIFactory1;
+static EnumAdapters_t o_EnumAdapters, o_EnumAdapters1;
+static EnumOutputs_t o_EnumOutputs;
+static ModeList_t o_GetDisplayModeList;
+static CreateSwapChain_t o_CreateSwapChain;
+static SetFullscreen_t o_SetFullscreenState;
+static D3D10DevSwap_t o_D3D10CreateDeviceAndSwapChain;
+static D3D10DevSwap1_t o_D3D10CreateDeviceAndSwapChain1;
+
+static HRESULT WINAPI h_GetDisplayModeList(void *out, DXGI_FORMAT f, UINT flags, UINT *num, DXGI_MODE_DESC *d) {
+    UINT n = 0;
+    if (!num || FAILED(o_GetDisplayModeList(out, f, flags, &n, NULL)) || !n)
+        return o_GetDisplayModeList(out, f, flags, num, d);
+    DXGI_MODE_DESC *all = calloc(n, sizeof *all);
+    if (!all || FAILED(o_GetDisplayModeList(out, f, flags, &n, all)) || !n) {
+        free(all); return o_GetDisplayModeList(out, f, flags, num, d);
+    }
+    int has = 0, pick = n - 1;
+    for (UINT i = 0; i < n; i++) {
+        if (all[i].Width == GAME_W && all[i].Height == GAME_H) has = 1;
+        if (all[i].RefreshRate.Denominator && all[i].RefreshRate.Numerator / all[i].RefreshRate.Denominator == 60) pick = i;
+    }
+    if (has) { free(all); return o_GetDisplayModeList(out, f, flags, num, d); }
+    static int said;
+    if (!said++) hlog("video: o monitor nao tem %dx%d (DXGI); o modo foi acrescentado", GAME_W, GAME_H);
+    HRESULT r = S_OK;
+    if (d) {
+        UINT room = *num, k = room < n ? room : n;
+        memcpy(d, all, k * sizeof *d);
+        if (room > n) {
+            d[n] = all[pick];
+            d[n].Width = GAME_W; d[n].Height = GAME_H;
+            if (!d[n].RefreshRate.Denominator) { d[n].RefreshRate.Numerator = 60; d[n].RefreshRate.Denominator = 1; }
+            *num = n + 1;
+        } else { *num = k; r = DXGI_ERROR_MORE_DATA; }
+    } else *num = n + 1;
+    free(all);
+    return r;
+}
+
+static void hook_output(void *o) {
+    void **vt = *(void ***)o;
+    if (vt[8] == (void *)h_GetDisplayModeList) return;
+    o_GetDisplayModeList = (ModeList_t)vt[8]; put_ptr(&vt[8], (void *)h_GetDisplayModeList);
+}
+static HRESULT WINAPI h_EnumOutputs(void *ad, UINT i, void **out) {
+    HRESULT r = o_EnumOutputs(ad, i, out);
+    if (SUCCEEDED(r) && out && *out) hook_output(*out);
+    return r;
+}
+static void hook_adapter(void *a) {
+    void **vt = *(void ***)a;
+    if (vt[7] == (void *)h_EnumOutputs) return;
+    o_EnumOutputs = (EnumOutputs_t)vt[7]; put_ptr(&vt[7], (void *)h_EnumOutputs);
+}
+static HRESULT WINAPI h_EnumAdapters(void *fac, UINT i, void **out) {
+    HRESULT r = o_EnumAdapters(fac, i, out);
+    if (SUCCEEDED(r) && out && *out) hook_adapter(*out);
+    return r;
+}
+static HRESULT WINAPI h_EnumAdapters1(void *fac, UINT i, void **out) {
+    HRESULT r = o_EnumAdapters1(fac, i, out);
+    if (SUCCEEDED(r) && out && *out) hook_adapter(*out);
+    return r;
+}
+
+// Full screen stays a borderless window: the game asking for exclusive full screen is a no-op.
+static HRESULT WINAPI h_SetFullscreenState(void *sc, BOOL fs, void *target) {
+    if (fs) { static int said; if (!said++) hlog("video: pedido de tela cheia exclusiva ignorado (janela sem borda)"); return S_OK; }
+    return o_SetFullscreenState(sc, fs, target);
+}
+static void hook_swapchain(void *sc) {
+    void **vt = *(void ***)sc;
+    if (vt[10] == (void *)h_SetFullscreenState) return;
+    o_SetFullscreenState = (SetFullscreen_t)vt[10]; put_ptr(&vt[10], (void *)h_SetFullscreenState);
+}
+static void sc_windowed(DXGI_SWAP_CHAIN_DESC *d) {
+    if (!d) return;
+    hlog("video: swap chain %ux%u %s %u/%u Hz", d->BufferDesc.Width, d->BufferDesc.Height,
+         d->Windowed ? "janela" : "tela cheia", d->BufferDesc.RefreshRate.Numerator, d->BufferDesc.RefreshRate.Denominator);
+    if (!d->Windowed) {
+        static int said;
+        if (!said++) hlog("video: tela cheia sem trocar a resolucao do monitor (%ux%u esticado)",
+                          d->BufferDesc.Width, d->BufferDesc.Height);
+    }
+    d->Windowed = TRUE;
+    d->BufferDesc.RefreshRate.Numerator = 0; d->BufferDesc.RefreshRate.Denominator = 0;
+    if (d->OutputWindow) game_wnd = d->OutputWindow;
+}
+static HRESULT WINAPI h_CreateSwapChain(void *fac, IUnknown *dev, DXGI_SWAP_CHAIN_DESC *d, void **out) {
+    sc_windowed(d);
+    HRESULT r = o_CreateSwapChain(fac, dev, d, out);
+    if (SUCCEEDED(r) && out && *out) { hook_swapchain(*out); cover_monitor(); }
+    else hlog("video: CreateSwapChain falhou (0x%08lx)", (unsigned long)r);
+    return r;
+}
+static void hook_factory(void *f, int v1) {
+    void **vt = *(void ***)f;
+    if (vt[7] != (void *)h_EnumAdapters) { o_EnumAdapters = (EnumAdapters_t)vt[7]; put_ptr(&vt[7], (void *)h_EnumAdapters); }
+    if (vt[10] != (void *)h_CreateSwapChain) { o_CreateSwapChain = (CreateSwapChain_t)vt[10]; put_ptr(&vt[10], (void *)h_CreateSwapChain); }
+    if (v1 && vt[12] != (void *)h_EnumAdapters1) { o_EnumAdapters1 = (EnumAdapters_t)vt[12]; put_ptr(&vt[12], (void *)h_EnumAdapters1); }
+}
+static HRESULT WINAPI h_CreateDXGIFactory(REFIID iid, void **out) {
+    HRESULT r = o_CreateDXGIFactory(iid, out);
+    if (SUCCEEDED(r) && out && *out) hook_factory(*out, IsEqualGUID(iid, &IID_IDXGIFactory1));
+    return r;
+}
+static HRESULT WINAPI h_CreateDXGIFactory1(REFIID iid, void **out) {
+    HRESULT r = o_CreateDXGIFactory1(iid, out);
+    if (SUCCEEDED(r) && out && *out) hook_factory(*out, 1);
+    return r;
+}
+static HRESULT WINAPI h_D3D10CreateDeviceAndSwapChain(void *a, UINT t, HMODULE sw, UINT fl, UINT sdk,
+                                                      DXGI_SWAP_CHAIN_DESC *d, void **sc, void **dev) {
+    sc_windowed(d);
+    HRESULT r = o_D3D10CreateDeviceAndSwapChain(a, t, sw, fl, sdk, d, sc, dev);
+    if (SUCCEEDED(r) && sc && *sc) { hook_swapchain(*sc); cover_monitor(); }
+    return r;
+}
+static HRESULT WINAPI h_D3D10CreateDeviceAndSwapChain1(void *a, UINT t, HMODULE sw, UINT fl, UINT lvl, UINT sdk,
+                                                       DXGI_SWAP_CHAIN_DESC *d, void **sc, void **dev) {
+    sc_windowed(d);
+    HRESULT r = o_D3D10CreateDeviceAndSwapChain1(a, t, sw, fl, lvl, sdk, d, sc, dev);
+    if (SUCCEEDED(r) && sc && *sc) { hook_swapchain(*sc); cover_monitor(); }
+    return r;
+}
+
+static FARPROC (WINAPI *o_GetProcAddress)(HMODULE, LPCSTR);
+static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
+    FARPROC p = o_GetProcAddress(m, name);
+    if (!p || !HIWORD(name)) return p;
+#define WRAP(fn, T) if (!strcmp(name, #fn)) { if (!o_##fn) o_##fn = (T)p; if ((T)p == o_##fn) return (FARPROC)h_##fn; }
+    WRAP(CreateDXGIFactory, CreateFactory_t)
+    WRAP(CreateDXGIFactory1, CreateFactory_t)
+    WRAP(D3D10CreateDeviceAndSwapChain, D3D10DevSwap_t)
+    WRAP(D3D10CreateDeviceAndSwapChain1, D3D10DevSwap1_t)
+#undef WRAP
+    return p;
+}
+
+// The borderless window keeps covering the monitor when the game moves or resizes its window.
+static BOOL (WINAPI *o_SetWindowPos)(HWND, HWND, int, int, int, int, UINT);
+static BOOL WINAPI h_SetWindowPos(HWND w, HWND after, int x, int y, int cx, int cy, UINT fl) {
+    if (w && w == game_wnd && !(fl & SWP_NOSIZE)) {
+        MONITORINFO mi = { sizeof mi };
+        if (GetMonitorInfoA(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+            x = mi.rcMonitor.left; y = mi.rcMonitor.top;
+            cx = mi.rcMonitor.right - mi.rcMonitor.left; cy = mi.rcMonitor.bottom - mi.rcMonitor.top;
+            fl &= ~SWP_NOMOVE;
+        }
+    }
+    return o_SetWindowPos(w, after, x, y, cx, cy, fl);
+}
+
 static HRESULT WINAPI h_Direct3DCreate9Ex(UINT sdk, IDirect3D9Ex **out) {
     HRESULT r = o_Direct3DCreate9Ex(sdk, out);
     if (FAILED(r) || !out || !*out) return r;
@@ -199,8 +375,16 @@ void video_hooks(HMODULE exe) {
     GetPrivateProfileStringA("Video", "Borderless", "auto", b, sizeof b, g_ini);
     int v = (b[0] >= '0' && b[0] <= '9') ? atoi(b) : (running_on_wine() ? 0 : 1);   // auto
     if (!v) return;
-    if (iat_hook(exe, "d3d9.dll", "Direct3DCreate9Ex", (void *)h_Direct3DCreate9Ex, (void **)&o_Direct3DCreate9Ex))
-        hlog("video: modo 1360x768 garantido e tela cheia em janela sem borda");
-    else
-        hlog("video: Direct3DCreate9Ex nao encontrado; tela cheia exclusiva");
+    int d9 = iat_hook_quiet(exe, "d3d9.dll", "Direct3DCreate9Ex", (void *)h_Direct3DCreate9Ex, (void **)&o_Direct3DCreate9Ex);
+    // Direct3D 10: through GetProcAddress (DXUT) and, if the exe imports them, directly
+    int gp = iat_hook_quiet(exe, "KERNEL32.dll", "GetProcAddress", (void *)h_GetProcAddress, (void **)&o_GetProcAddress);
+    iat_hook_quiet(exe, "dxgi.dll", "CreateDXGIFactory", (void *)h_CreateDXGIFactory, (void **)&o_CreateDXGIFactory);
+    iat_hook_quiet(exe, "dxgi.dll", "CreateDXGIFactory1", (void *)h_CreateDXGIFactory1, (void **)&o_CreateDXGIFactory1);
+    iat_hook_quiet(exe, "d3d10.dll", "D3D10CreateDeviceAndSwapChain", (void *)h_D3D10CreateDeviceAndSwapChain,
+                   (void **)&o_D3D10CreateDeviceAndSwapChain);
+    iat_hook_quiet(exe, "d3d10_1.dll", "D3D10CreateDeviceAndSwapChain1", (void *)h_D3D10CreateDeviceAndSwapChain1,
+                   (void **)&o_D3D10CreateDeviceAndSwapChain1);
+    iat_hook_quiet(exe, "USER32.dll", "SetWindowPos", (void *)h_SetWindowPos, (void **)&o_SetWindowPos);
+    hlog("video: modo 1360x768 garantido e tela cheia em janela sem borda (Direct3D 9 %s, Direct3D 10 %s)",
+         d9 ? "sim" : "nao importado", gp ? "sim" : "GetProcAddress nao importado");
 }
