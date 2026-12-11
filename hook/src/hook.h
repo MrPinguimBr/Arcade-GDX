@@ -37,4 +37,6 @@ void net_hooks(HMODULE exe);
 
 // ctrl.c
 void server_notify(const char *path);
+extern volatile LONG g_coin_events;
+void card_game_said(const char *s);
 void options_apply(HMODULE exe);

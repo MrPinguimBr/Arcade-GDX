@@ -95,31 +95,8 @@ static void put_bytes(uint8_t *a, const void *d, size_t n) {
     memcpy(a, d, n); VirtualProtect(a, n, old, &old); FlushInstructionCache(GetCurrentProcess(), a, n);
 }
 
-// ---------------------------------------------------------------- janela de escolha do Banapass
-// Quando o jogo entra na sequência "Banapass" (antes de pedir o cartão), avisa o servidor local,
-// que pausa o jogo e mostra a janela de escolha. (O leitor também é usado na tela de atração,
-// então não dá para usar o pedido de leitura em si.)
-void *possess_orig;
-extern void possess_stub(void);
-void __cdecl possess_notify(void) {
-    if (cfg_int("Options", "CardPicker", 1)) server_notify("/mkdx/cardprompt");
-}
-static void hook_possess(void) {
-    uint32_t *slot = (uint32_t*)EVA(0x9F4CE0 + 8);
-    uint32_t want = (uint32_t)(uintptr_t)EVA(0x75ABE0);
-    if (*slot != want || !bytes_eq(EVA(0x75ABE0), "A13837EC00")) {
-        // os bytes do mov eax,[0xEC3738] ficam realocados; confere só o opcode
-        if (*slot != want || *EVA(0x75ABE0) != 0xA1) { hlog("opcao: janela do Banapass NAO instalada"); return; }
-    }
-    possess_orig = (void*)(uintptr_t)want;
-    uint32_t v = (uint32_t)(uintptr_t)possess_stub;
-    put_bytes((uint8_t*)slot, &v, 4);
-    hlog("opcao: janela de escolha do Banapass instalada");
-}
-
 void options_apply(HMODULE exe) {
     ex = (uint8_t*)exe;
-    hook_possess();
     // Narrador (clLiveSound): o update por quadro pula a fila de falas quando [obj+0x1518]==0.
     // Narrator=0 -> desvio incondicional (je -> jmp) em 0x48BE96.
     if (!cfg_int("Options", "Narrator", 0)) {

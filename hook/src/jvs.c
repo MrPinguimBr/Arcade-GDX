@@ -9,6 +9,7 @@ static uint8_t tx[4096]; static int tx_len, tx_pos; // resposta pendente para o 
 static uint8_t last_resp[1024]; static int last_resp_len;
 static int addr;               // endereço atribuído (0 = nenhum)
 static uint16_t coins[2];
+volatile LONG g_coin_events;   // moedas inseridas (bngrw.c abre a janela do Banapass depois de uma)
 static int coin_prev[2];
 static int log_count;
 
@@ -89,7 +90,7 @@ static void process(const uint8_t *p, int n) {
             for (int k = 0; k < sl; k++) {
                 if (k < 2) {
                     int now = k == 0 ? in.coin1 : in.coin2;
-                    if (now && !coin_prev[k]) coins[k]++;
+                    if (now && !coin_prev[k]) { coins[k]++; InterlockedIncrement(&g_coin_events); }
                     coin_prev[k] = now;
                 }
                 uint16_t c2 = k < 2 ? coins[k] : 0;

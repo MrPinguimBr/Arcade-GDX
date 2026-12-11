@@ -266,8 +266,8 @@ def card_prompt_worker():
     try:
         if time.time() - UI["last_card_close"] < 15:
             return
-        if time.time() - UI.get("inserted_at", 0) < 45:
-            log("janela do Banapass: cartao ja encostado, nao precisa perguntar")
+        if time.time() - UI.get("inserted_at", 0) < 5:
+            log("janela do Banapass: cartao acabou de ser encostado, nao precisa perguntar")
             return
         pause_game(True)
         code = run_popup("card")

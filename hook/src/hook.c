@@ -205,6 +205,7 @@ static HRESULT WINAPI h_CoCreateInstance(REFCLSID clsid, LPUNKNOWN outer, DWORD 
 // ---------------------------------------------------------------- debug strings do jogo -> log
 static void (WINAPI *o_OutputDebugStringA)(LPCSTR);
 static void WINAPI h_OutputDebugStringA(LPCSTR s) {
+    if (s) card_game_said(s);
     if (s && g_log) { fputs("  game: ", g_log); fputs(s, g_log); if (!strchr(s, '\n')) fputc('\n', g_log); fflush(g_log); }
     o_OutputDebugStringA(s);
 }

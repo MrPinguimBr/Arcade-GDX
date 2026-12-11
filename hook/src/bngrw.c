@@ -22,6 +22,7 @@ static void async_cb(void *fn, void *arg) {
 }
 
 static volatile LONG waiting[8];
+static volatile LONG card_armed;
 static void *wait_cb[8], *wait_ctx[8];
 static volatile LONG gen[8];
 
@@ -54,12 +55,17 @@ static DWORD WINAPI wait_thread(LPVOID p) {
     int tick = 0;
     while (waiting[j.unit] && gen[j.unit] == j.g) {
         input_state in; input_poll(&in);
-        int gui = (++tick % 10 == 0) ? insert_requested() : 0;
+        // Um cartão lido logo que a tela começa é ignorado pelo jogo (e a tela trava): só entrega
+        // depois de ~1,5 s de espera *com o jogo rodando* (o contador para enquanto ele está pausado).
+        int ready = ++tick > 50;
+        int gui = (ready && tick % 10 == 0) ? insert_requested() : 0;
+        if (!ready) in.card = 0;
         if ((in.card || gui) && j.unit == 0) {
             uint8_t d[168]; card_data(d);
             char nm[64]; GetPrivateProfileStringA("Card", "Name", "", nm, sizeof nm, g_ini);
             hlog("Banapass: cartao inserido (%s)%s", nm, gui ? " pelo configurador" : "");
             InterlockedExchange(&waiting[j.unit], 0);
+            card_armed = 0;
             server_notify("/mkdx/cardinserted");
             call_cb4(wait_cb[j.unit], 0, 0, d, wait_ctx[j.unit]);
             break;
@@ -69,7 +75,38 @@ static DWORD WINAPI wait_thread(LPVOID p) {
     return 0;
 }
 
-int __stdcall BngRwInit(void) { hlog("BngRwInit"); insert_requested(); return 0; }
+// Janela de escolha do cartão. O leitor espera um toque em dois momentos: na atração (um cartão ali
+// só manda o link para o celular, "アトラクトURLフェイズ") e logo depois que a partida começa
+// ("プレイ開始します"), na tela "toque o seu Banapassport" com o cronômetro — esse é o login.
+// A janela abre nesse segundo momento; o jogo fica pausado enquanto ela está aberta e o cartão
+// escolhido é "encostado" assim que ele volta.
+static volatile DWORD armed_at;
+void card_game_said(const char *s) {
+    static const char play_start[] = "\x83\x76\x83\x8c\x83\x43\x8a\x4a\x8e\x6e\x82\xb5\x82\xdc\x82\xb7";  // プレイ開始します
+    if (strstr(s, play_start)) { armed_at = GetTickCount() | 1; card_armed = 1; }
+}
+static DWORD WINAPI prompt_thread(LPVOID p) {
+    for (;;) {
+        Sleep(100);
+        if (!card_armed) continue;
+        DWORD now = GetTickCount();
+        if (now - armed_at > 60000) { card_armed = 0; continue; }       // a tela do cartão não veio
+        if (waiting[0] && now - armed_at > 400) {                       // o leitor está esperando o login
+            card_armed = 0;
+            if (GetPrivateProfileIntA("Options", "CardPicker", 1, g_ini)) {
+                hlog("Banapass: o jogo pediu o cartao, abrindo a janela de escolha");
+                server_notify("/mkdx/cardprompt");
+            } else hlog("Banapass: o jogo pediu o cartao");
+        }
+    }
+    return 0;
+}
+
+int __stdcall BngRwInit(void) {
+    hlog("BngRwInit"); insert_requested();
+    CloseHandle(CreateThread(NULL, 0, prompt_thread, NULL, 0, NULL));
+    return 0;
+}
 void __stdcall BngRwFin(void) { hlog("BngRwFin"); }
 int __stdcall BngRwAttach(int a, char *b, int c, int d, void *cb, void *arg) {
     hlog("BngRwAttach(%d, %s, %d, %d)", a, b ? b : "", c, d);
@@ -81,13 +118,14 @@ int __stdcall BngRwReqLed(int a, int b, int c, int d) { return 1; }
 int __stdcall BngRwReqBeep(int a, int b, int c, int d) { return 1; }
 int __stdcall BngRwReqCancel(int a) {
     if (a < 0 || a > 7) return -100;
+    if (waiting[a]) hlog("BngRwReqCancel(%d)", a);
     InterlockedExchange(&waiting[a], 0);
     return 1;
 }
 int __stdcall BngRwIsCmdExec(int a) { return (a >= 0 && a < 8 && waiting[a]) ? 1 : 0; }
 int __stdcall BngRwReqSendUrlTo(int a, int b, int c, int *d, char *e, char *f, int g, int h) { return 1; }
 int __stdcall BngRwReqWaitTouch(int a, int b, int c, void *cb, void *arg) {
-    static int n; if (n++ < 5) hlog("BngRwReqWaitTouch(%d, %d, %d)", a, b, c);
+    hlog("BngRwReqWaitTouch(%d, %d, %d)", a, b, c);
     if (a < 0 || a > 7) return -1;
     wait_cb[a] = cb; wait_ctx[a] = arg;
     LONG g = InterlockedIncrement(&gen[a]);

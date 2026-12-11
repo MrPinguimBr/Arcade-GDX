@@ -50,12 +50,3 @@ _call_cb4:
     pop %ebp
     ret
 
-    .globl _possess_stub
-# Entrada da sequência "Banapass" do jogo (vtable de clSequenceBanapassPossess): avisa e segue.
-_possess_stub:
-    pushal
-    pushfl
-    call _possess_notify
-    popfl
-    popal
-    jmp *_possess_orig

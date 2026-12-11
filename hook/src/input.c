@@ -308,9 +308,15 @@ void input_poll(input_state *s) {
     for (int a = 0; a < A_COUNT; a++) on[a] = val[a] > 0.5f;
 
     // modo de teste automático (variável de ambiente MKDX_AUTOPLAY=1): fichas, botões e acelerador
-    static int autoplay = -1, autocard; static DWORD t0;
+    static int autoplay = -1, autocard, autocoin; static DWORD t0;
     if (autoplay < 0) { char e[8]; autoplay = GetEnvironmentVariableA("MKDX_AUTOPLAY", e, sizeof e) > 0;
-        autocard = GetEnvironmentVariableA("MKDX_AUTOCARD", e, sizeof e) > 0; t0 = GetTickCount(); }
+        autocard = GetEnvironmentVariableA("MKDX_AUTOCARD", e, sizeof e) > 0;
+        autocoin = GetEnvironmentVariableA("MKDX_AUTOCOIN", e, sizeof e) > 0; t0 = GetTickCount(); }
+    if (autocoin) {   // teste da janela do Banapass: uma ficha aos 75 s e Start
+        DWORD t = GetTickCount() - t0;
+        if (t > 75000 && t < 75300) on[A_COIN] = 1;
+        if (t > 80000 && t < 80300) on[A_START] = 1;
+    }
     if (autocard) {   // teste do Banapass: ficha, depois cartão a cada 3 s; botões só bem depois
         DWORD t = GetTickCount() - t0;
         if (t % 8000 < 300 && t < 150000) on[A_COIN] = 1;
