@@ -52,12 +52,16 @@ static int insert_requested(void) {
 }
 static DWORD WINAPI wait_thread(LPVOID p) {
     waitjob j = *(waitjob*)p; free(p);
-    int tick = 0;
+    int tick = 0; DWORD last = GetTickCount();
     while (waiting[j.unit] && gen[j.unit] == j.g) {
         input_state in; input_poll(&in);
-        // Um cartão lido logo que a tela começa é ignorado pelo jogo (e a tela trava): só entrega
-        // depois de ~1,5 s de espera *com o jogo rodando* (o contador para enquanto ele está pausado).
-        int ready = ++tick > 50;
+        // Um cartão lido logo que a tela começa, ou logo depois que o jogo volta de uma pausa (a
+        // janela de escolha pausa o processo), é ignorado e a tela trava. Só entrega depois de
+        // ~3 s seguidos com o jogo rodando: um salto no relógio (pausa) zera a contagem.
+        DWORD now = GetTickCount();
+        if (now - last > 400) tick = 0;
+        last = now;
+        int ready = ++tick > 100;
         int gui = (ready && tick % 10 == 0) ? insert_requested() : 0;
         if (!ready) in.card = 0;
         if ((in.card || gui) && j.unit == 0) {

@@ -9,6 +9,11 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### Fixed in 1.0.8: game froze after creating a new card
+- The card picker pauses the game while it is open. When a card (new or old) was handed over right
+  after the game resumed, the "Card Validation" screen could hang forever. The loader now waits until
+  the game has been running smoothly for about 3 seconds after any pause before it reads the card.
+
 ### Fixed in 1.0.6 and 1.0.7: crash at "Checking for Banapassport data"
 - After a card with saved progress logged in, the game asked the server for its "judgement" data and
   closed when the answer had no 50-digit field. The local server now answers it properly.
