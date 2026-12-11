@@ -236,6 +236,76 @@ static void install_hooks(void) {
     patches_apply(exe);
     net_hooks(exe);
     video_hooks(exe);
+    exit_hooks(exe);
+}
+
+// Who closes the game: logged with the caller's address.
+static void (WINAPI *o_ExitProcess)(UINT);
+static BOOL (WINAPI *o_TerminateProcess)(HANDLE, UINT);
+static void (__cdecl *o_exit)(int);
+static void (__cdecl *o_abort)(void);
+static void WINAPI h_ExitProcess(UINT c) { hlog("ExitProcess(%u) chamado de %p", c, __builtin_return_address(0)); o_ExitProcess(c); }
+static BOOL WINAPI h_TerminateProcess(HANDLE h, UINT c) {
+    if (h == GetCurrentProcess() || GetProcessId(h) == GetCurrentProcessId())
+        hlog("TerminateProcess(%u) chamado de %p", c, __builtin_return_address(0));
+    return o_TerminateProcess(h, c);
+}
+static void __cdecl h_exit(int c) { hlog("exit(%d) chamado de %p", c, __builtin_return_address(0)); o_exit(c); }
+static void __cdecl h_abort(void) { hlog("abort() chamado de %p", __builtin_return_address(0)); o_abort(); }
+
+void exit_hooks(HMODULE exe) {
+    iat_hook(exe, "KERNEL32.dll", "ExitProcess", (void*)h_ExitProcess, (void**)&o_ExitProcess);
+    iat_hook(exe, "KERNEL32.dll", "TerminateProcess", (void*)h_TerminateProcess, (void**)&o_TerminateProcess);
+    iat_hook(exe, "MSVCR100.dll", "exit", (void*)h_exit, (void**)&o_exit);
+    iat_hook(exe, "MSVCR100.dll", "abort", (void*)h_abort, (void**)&o_abort);
+}
+
+// A crash leaves its address and the stack in mkdxhook.log (access violations and other fatal
+// faults; C++ exceptions the game handles itself are not logged).
+static LONG WINAPI crash_logger(EXCEPTION_POINTERS *e) {
+    static volatile LONG n;
+    DWORD code = e->ExceptionRecord->ExceptionCode;
+    if (code == 0xE06D7363 && e->ExceptionRecord->NumberParameters >= 3) {      // C++ throw
+        static volatile LONG m;
+        if (InterlockedIncrement(&m) > 8) return EXCEPTION_CONTINUE_SEARCH;
+        const char *name = "?";
+        DWORD *ti = (DWORD*)e->ExceptionRecord->ExceptionInformation[2];
+        if (ti && !IsBadReadPtr(ti, 16)) {
+            DWORD *cta = (DWORD*)ti[3];
+            if (cta && !IsBadReadPtr(cta, 8)) {
+                DWORD *ct = (DWORD*)cta[1];
+                if (ct && !IsBadReadPtr(ct, 8) && !IsBadReadPtr((void*)(ct[1] + 8), 4)) name = (const char*)(ct[1] + 8);
+            }
+        }
+        char line[300]; int k = 0;
+        DWORD *bp = (DWORD*)e->ContextRecord->Ebp;           // the game keeps frame pointers
+        for (int i = 0; i < 14 && bp && !IsBadReadPtr(bp, 8) && k < 260; i++) {
+            k += snprintf(line + k, sizeof line - k, " %08lx", bp[1]);
+            DWORD *nb = (DWORD*)bp[0];
+            if (nb <= bp) break;
+            bp = nb;
+        }
+        hlog("excecao C++ %s;%s", name, line);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
+        code != EXCEPTION_INT_DIVIDE_BY_ZERO && code != EXCEPTION_STACK_OVERFLOW && code != 0xC0000409)
+        return EXCEPTION_CONTINUE_SEARCH;
+    if (InterlockedIncrement(&n) > 4) return EXCEPTION_CONTINUE_SEARCH;
+    CONTEXT *c = e->ContextRecord;
+    hlog("FALHA 0x%08lx em %p (acesso %p) eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx ebp=%08lx esp=%08lx",
+         code, e->ExceptionRecord->ExceptionAddress,
+         e->ExceptionRecord->NumberParameters > 1 ? (void*)e->ExceptionRecord->ExceptionInformation[1] : NULL,
+         c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
+    DWORD *sp = (DWORD*)c->Esp;
+    char line[400]; int k = 0;
+    for (int i = 0; i < 48 && !IsBadReadPtr(sp + i, 4); i++) {
+        DWORD v = sp[i];
+        if (v >= 0x401000 && v < 0x940000) k += snprintf(line + k, sizeof line - k, " %08lx", v);
+        if (k > 340) break;
+    }
+    hlog("  pilha (enderecos do jogo):%s", line);
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
@@ -248,6 +318,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
         g_log = fopen(path, "w");
         snprintf(g_ini, sizeof g_ini, "%smkdxhook.ini", g_dir);
         hlog("mkdxhook carregado. pasta: %s", g_dir);
+        AddVectoredExceptionHandler(1, crash_logger);
         config_load();
         g_str_port = cfg_int("General", "StrComPort", 1);
         install_hooks();

@@ -147,6 +147,8 @@ def h_store(key):
     def h(path, req):
         c = current_card()
         if c is not None:
+            if key == "player_save":
+                merge_karts(c.get("data", {}).get("player_save"), req)
             c.setdefault("data", {})[key] = req
             c["data"][key + "_time"] = int(time.time())
             save_card(c)
@@ -167,6 +169,44 @@ def h_player_get(path, req):
             log(f"progresso carregado: {c.get('player_name', '?')}")
             return [0] + rec
     return [0]
+
+
+def _ints(e, n):
+    e = [v for v in (e if isinstance(e, list) else []) if isinstance(v, int)]
+    return (e + [0] * n)[:n]
+
+
+def save_lists_to_get(A):
+    """saveData's A lists -> getData's Q lists (the game writes and reads them with different shapes).
+
+      A[0] entries: 4-5 ints        -> Q[0]: 5 ints
+      A[1] entries: [a, b, c(, d)]  -> Q[1]: [a, 0, b, c]  (4 ints)
+      A[2] entries: [kart, flag]    -> Q[2]: [kart, flag, 0] (3 ints; the karts you own)
+    """
+    a0 = A[0] if len(A) > 0 and isinstance(A[0], list) else []
+    a1 = A[1] if len(A) > 1 and isinstance(A[1], list) else []
+    a2 = A[2] if len(A) > 2 and isinstance(A[2], list) else []
+    q0 = [_ints(e, 5) for e in a0 if isinstance(e, list) and e]
+    q1 = []
+    for e in a1:
+        if isinstance(e, list) and e:
+            a, b, c = _ints(e, 3)
+            q1.append([a, 0, b, c])
+    q2 = [_ints(e, 2) + [0] for e in a2 if isinstance(e, list) and e]
+    return [q0, q1, q2]
+
+
+def merge_karts(old_save, new_save):
+    """Karts are never taken away: keep every kart of the last save in the new one."""
+    try:
+        old = old_save[5][2] if old_save and len(old_save) > 5 and len(old_save[5]) > 2 else []
+        new = new_save[5][2]
+        have = {e[0] for e in new if isinstance(e, list) and e}
+        for e in old:
+            if isinstance(e, list) and e and e[0] not in have:
+                new.append(e); have.add(e[0])
+    except Exception:
+        pass
 
 
 def player_record_from_save(save_req):
@@ -194,7 +234,7 @@ def player_record_from_save(save_req):
         ints = [v for v in rest if not isinstance(v, str)]
         P2 = [access, amid, f2, shop, f4, f5, name, country] + ints
         A = save_req[5] if len(save_req) > 5 else []
-        Q = [A[0] if len(A) > 0 else [], A[1] if len(A) > 1 else [], A[2] if len(A) > 2 else []]
+        Q = save_lists_to_get(A)
         S = save_req[8] if len(save_req) > 8 and isinstance(save_req[8], list) else []
         S = [x for x in S if x]
         bits = save_req[10] if len(save_req) > 10 else ""
@@ -209,6 +249,12 @@ def h_onetime_amid(path, req):
     c = current_card()
     STATE["onetime"] = STATE.get("onetime", 500000) + 1
     return [0, int(c["amid"]) if c and c.get("amid") else STATE["onetime"]]
+
+
+def h_judgement_get(path, req):
+    # [0, [list, list, list, list, "50 digits"]]: the game turns each of the 50 characters into a
+    # number, so that field must be digits (a missing one became "error" and closed the game)
+    return [0, [[], [], [], [], "0" * 50]]
 
 
 def h_default(path, req):
@@ -343,6 +389,7 @@ HANDLERS = {
     "/amid/getAmidInfo_af": h_amid_info,
     "/amid/savePlayer": h_save_player,
     "/amid/getOneTimeAmid": h_onetime_amid,
+    "/judgement/getData": h_judgement_get,
     "/player/getData": h_player_get,
     "/player/saveData": h_store("player_save"),
     "/avatar/getData": h_default,

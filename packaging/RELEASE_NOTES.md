@@ -9,6 +9,14 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### Fixed in 1.0.6: crash at "Checking for Banapassport data"
+- After a card with saved progress logged in, the game asked the server for its "judgement" data and
+  closed when the answer had no 50-digit field. The local server now answers it properly.
+- Saved progress is loaded in the shape the game reads: owned karts and the per-mode records now come
+  back after a restart instead of being lost on the next save. Karts are never removed from a card.
+- The loader logs where and why the game closes (crash address, C++ exceptions, exit calls) in
+  `mkdxhook.log`, so a report can say what happened.
+
 ### Fixed in 1.0.5: "Could not find any compatible Direct3D devices" on Windows (#1)
 - The game looks for the cabinet's 1360x768 display mode, which most PC monitors don't list. On Windows
   the loader now adds that mode to what Direct3D reports and shows the game in a borderless window that
