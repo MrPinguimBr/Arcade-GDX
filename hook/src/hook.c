@@ -25,6 +25,10 @@ void hlog(const char *fmt, ...) {
 }
 
 // ---------------------------------------------------------------- IAT hooking
+static int iat_quiet;
+int iat_hook_quiet(HMODULE mod, const char *dll, const char *func, void *repl, void **orig) {
+    iat_quiet = 1; int n = iat_hook(mod, dll, func, repl, orig); iat_quiet = 0; return n;
+}
 int iat_hook(HMODULE mod, const char *dll, const char *func, void *repl, void **orig) {
     BYTE *base = (BYTE*)mod;
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
@@ -47,7 +51,7 @@ int iat_hook(HMODULE mod, const char *dll, const char *func, void *repl, void **
             n++;
         }
     }
-    if (!n) hlog("IAT: %s!%s nao encontrado", dll, func);
+    if (!n && !iat_quiet) hlog("IAT: %s!%s nao encontrado", dll, func);
     return n;
 }
 
@@ -96,7 +100,8 @@ static HANDLE WINAPI h_CreateFileA(LPCSTR name, DWORD acc, DWORD share, LPSECURI
         return INVALID_HANDLE_VALUE;
     }
     { extern int g_prof_files; if (g_prof_files) hlog("prof open %s", name); }
-    return o_CreateFileA(name, acc, share, sa, disp, flags, tmpl);
+    char buf[MAX_PATH * 2];
+    return o_CreateFileA(drive_path_a(name, buf, sizeof buf), acc, share, sa, disp, flags, tmpl);
 }
 
 static BOOL WINAPI h_ReadFile(HANDLE h, LPVOID buf, DWORD n, LPDWORD rd, LPOVERLAPPED ov) {
@@ -238,6 +243,7 @@ static void install_hooks(void) {
     net_hooks(exe);
     video_hooks(exe);
     exit_hooks(exe);
+    drive_hooks(exe);
 }
 
 // Who closes the game: logged with the caller's address.

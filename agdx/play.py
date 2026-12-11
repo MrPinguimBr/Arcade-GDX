@@ -69,20 +69,25 @@ def linux_cmd():
 
 
 def windows_drives():
-    """The game keeps its data on F: and G:. Maps them to DATA with subst (no administrator needed)."""
-    made = []
+    """The game keeps its data on F: and G:. Maps them to DATA with subst (no administrator needed).
+
+    A letter that is already taken on the PC (a real drive, a card reader, another subst) is left as it
+    is: the loader then sends the game's paths on that letter to the folder, for the game only (#2).
+    Returns the letters mapped with subst (removed after the game) and the environment for the loader."""
+    made, env = [], {}
     for letter, target in (("F", paths.SAVES_F), ("G", paths.SAVES_G)):
         os.makedirs(target, exist_ok=True)
-        root = letter + ":\\"
-        if os.path.exists(root):
-            out = subprocess.run(["subst"], capture_output=True, text=True, creationflags=plat.NO_WINDOW).stdout
-            if f"{letter}:\\: => {os.path.abspath(target)}".lower() in out.lower():
+        target = os.path.abspath(target)
+        out = subprocess.run(["subst"], capture_output=True, text=True, creationflags=plat.NO_WINDOW).stdout
+        if f"{letter}:\\: => {target}".lower() in out.lower():
+            continue                                  # ours, left over from a run that didn't clean up
+        if not os.path.exists(letter + ":\\"):
+            r = subprocess.run(["subst", f"{letter}:", target], capture_output=True, creationflags=plat.NO_WINDOW)
+            if r.returncode == 0 and os.path.isdir(letter + ":\\"):
+                made.append(letter)
                 continue
-            raise prepare.Fail(f"Drive {letter}: is already in use on this PC, and the game keeps its data "
-                               f"on {letter}:. Free that letter (or change the other drive's letter) and play again.")
-        subprocess.run(["subst", f"{letter}:", os.path.abspath(target)], creationflags=plat.NO_WINDOW)
-        made.append(letter)
-    return made
+        env[f"MKDX_DRIVE_{letter}"] = target           # taken (or subst failed): redirected in the loader
+    return made, env
 
 
 def message(text):
@@ -125,8 +130,8 @@ def play(lang=None, extra=()):
     made = []
     try:
         if paths.WINDOWS:
-            made = windows_drives()
-            cmd, env = [os.path.join(paths.GAME, paths.GAME_EXE)], paths.child_env()
+            made, drive_env = windows_drives()
+            cmd, env = [os.path.join(paths.GAME, paths.GAME_EXE)], paths.child_env(drive_env)
         else:
             cmd, env = linux_cmd()
         cmd += list(extra)

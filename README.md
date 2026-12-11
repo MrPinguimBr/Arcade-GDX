@@ -96,7 +96,8 @@ release in case your system has none.
 > [!NOTE]
 > **Windows support is experimental.** The loader is the same on both systems, but the Windows
 > build has not been tested on real Windows yet. The game keeps its data on drives `F:` and `G:`;
-> Arcade GDX maps them to its data folder with `subst`, so those letters must be free.
+> Arcade GDX maps them to its data folder with `subst`. If a letter is already taken on your PC,
+> the loader sends the game's files for that letter to the data folder instead (your drive is not touched).
 > Reports are welcome in [Issues](https://github.com/MrPinguimBr/arcade-gdx/issues).
 
 ## Default controls
