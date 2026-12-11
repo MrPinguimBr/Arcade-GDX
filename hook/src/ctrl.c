@@ -95,6 +95,57 @@ static void put_bytes(uint8_t *a, const void *d, size_t n) {
     memcpy(a, d, n); VirtualProtect(a, n, old, &old); FlushInstructionCache(GetCurrentProcess(), a, n);
 }
 
+volatile int g_turbo, g_frames; void *present_ret, *seq_ret;
+static int g_skip_notice;
+extern void seq_stub(void);
+// Sequencias do jogo (fabrica em 0x755260): 0 boot, 1 "Now Loading", 2 aviso (NOTICE), 3 logos
+// (Nintendo / Bandai Namco), 4 demonstracao. Chamado na troca de sequencia, na thread principal.
+int __cdecl seq_remap(int id) {
+    int cur = -1; { uint8_t *m = *(uint8_t**)EVA(0xEAEE58); if (m) cur = *(int*)(m + 0x3c); }
+    int to = id;
+    static int dbg = -1; if (dbg < 0) dbg = cfg_int("Debug", "SeqLog", 0);
+    if (dbg) hlog("seq: troca %d -> %d", cur, id);
+    if (to == 2 && g_skip_notice) to = 4;   // o proprio aviso vai para a 4 quando termina
+    if (g_turbo && to > 1) { g_turbo = 0; hlog("boot: fim do carregamento, vsync normal"); }
+    if (to != id) hlog("boot: aviso pulado (sequencia %d -> %d)", id, to);
+    return to;
+}
+// sequencia atual do jogo: *(0xEAEE58)+0x44 (proxima em +0x40)
+static int seq_cur(void) { uint8_t *m = *(uint8_t**)EVA(0xEAEE58); return m ? *(int*)(m + 0x44) : -1; }
+static int seq_next(void) { uint8_t *m = *(uint8_t**)EVA(0xEAEE58); return m ? *(int*)(m + 0x40) : -1; }
+// depuracao: registra as animacoes de flash tocadas (metodo 5 do tocador de flash)
+typedef char (__thiscall *flplay_t)(void *self, uint32_t hash, int mode);
+static flplay_t o_flplay;
+static char __fastcall h_flplay(void *self, void *edx, uint32_t hash, int mode) {
+    static struct { void *o; uint32_t h; } seen[512]; static int ns;
+    int f = 0; for (int i = 0; i < ns; i++) if (seen[i].o == self && seen[i].h == hash) { f = 1; break; }
+    if (!f && ns < 512) { seen[ns].o = self; seen[ns].h = hash; ns++;
+        hlog("flash: tocar %08x modo %d (obj %p) de %08x", hash, mode, self, (unsigned)((uintptr_t)__builtin_return_address(0) - (uintptr_t)ex + 0x400000)); }
+    return o_flplay(self, hash, mode);
+}
+static void flash_hook_try(void) {
+    if (o_flplay) return;
+    uint8_t *g = *(uint8_t**)EVA(0xEAEE6C); if (!g) return;
+    uint8_t *o = *(uint8_t**)(g + 0x24); if (!o) return;
+    void **vt = *(void***)(o + 0x94); if (!vt) return;
+    o_flplay = (flplay_t)vt[5];
+    hlog("flash: tocador em %08x (vt %08x)", (unsigned)((uintptr_t)vt[5] - (uintptr_t)ex + 0x400000), (unsigned)((uintptr_t)vt - (uintptr_t)ex + 0x400000));
+    DWORD old; VirtualProtect(&vt[5], 4, PAGE_EXECUTE_READWRITE, &old); vt[5] = (void*)h_flplay; VirtualProtect(&vt[5], 4, old, &old);
+}
+static DWORD WINAPI seq_watch(LPVOID p) {
+    int lc = -2, ln = -2, k = 0, lf = 0; void *lo = (void*)1;
+    for (;;) {
+        if (++k % 100 == 0) { hlog("seq: fps %d", g_frames - lf); lf = g_frames; }
+        flash_hook_try();
+        uint8_t *m = *(uint8_t**)EVA(0xEAEE58);
+        int c = m ? *(int*)(m + 0x3c) : -1, n = m ? *(int*)(m + 0x40) : -1;
+        void *o = m ? *(void**)(m + 0x38) : NULL; uintptr_t vt = o ? *(uintptr_t*)o - (uintptr_t)ex + 0x400000 : 0;
+        if (c != lc || n != ln || o != lo) { hlog("seq: atual %d proxima %d obj vt %08x", c, n, (unsigned)vt); lc = c; ln = n; lo = o; }
+        Sleep(10);
+    }
+    return 0;
+}
+extern void present_stub(void);
 void options_apply(HMODULE exe) {
     ex = (uint8_t*)exe;
     // Narrador (clLiveSound): o update por quadro pula a fila de falas quando [obj+0x1518]==0.
@@ -104,5 +155,38 @@ void options_apply(HMODULE exe) {
         if (bytes_eq(at, "0F84A8010000")) { put_bytes(at, "\xE9\xA9\x01\x00\x00\x90", 6); hlog("opcao: narrador desligado"); }
         else hlog("opcao: narrador NAO desligado (versao diferente?)");
     }
+    // Boot rapido (FastBoot=1):
+    //  - a fila de carregamento do D3DX10 (D3DX10CreateThreadPump em 0x866FFD) passa de 1 para varias
+    //    threads de processamento (as texturas sao decodificadas em paralelo);
+    //  - ate o fim do carregamento (sequencias 0 = boot e 1 = "Now Loading"), o jogo desenha sem esperar
+    //    o vsync: ele carrega um pouco a cada quadro, entao mais quadros = carregamento mais rapido.
+    //    O tempo do jogo e medido em segundos, entao nada acelera alem do carregamento.
+    if (cfg_int("Options", "FastBoot", 1)) {
+        SYSTEM_INFO si; GetSystemInfo(&si);
+        int n = (int)si.dwNumberOfProcessors - 1; if (n < 2) n = 2; if (n > 6) n = 6;
+        char e[8]; if (GetEnvironmentVariableA("MKDX_PUMP", e, sizeof e)) n = atoi(e);
+        uint8_t *at = EVA(0x866FFD);
+        if (n > 1 && bytes_eq(at, "566A016A01")) { uint8_t v = (uint8_t)n; put_bytes(at + 2, &v, 1); }
+        else n = 1;
+        at = EVA(0x841C27);
+        if (bytes_eq(at, "8B0B8B5120565053FFD2")) {
+            present_ret = EVA(0x841C31);
+            uint8_t j[10] = { 0xE9, 0,0,0,0, 0x90,0x90,0x90,0x90,0x90 };
+            int32_t rel = (int32_t)((uintptr_t)present_stub - ((uintptr_t)at + 5)); memcpy(j + 1, &rel, 4);
+            put_bytes(at, j, 10); g_turbo = 1;
+        }
+        hlog("opcao: boot rapido (%d threads de carregamento%s)", n, g_turbo ? ", sem vsync no boot" : ", vsync NAO alterado");
+    }
+    g_skip_notice = cfg_int("Options", "SkipNotice", 1);
+    {   uint8_t *at = EVA(0x7551F7);
+        if (bytes_eq(at, "8B4640508BC6E8")) {
+            seq_ret = EVA(0x7551FD);
+            uint8_t j[6] = { 0xE9, 0,0,0,0, 0x90 };
+            int32_t rel = (int32_t)((uintptr_t)seq_stub - ((uintptr_t)at + 5)); memcpy(j + 1, &rel, 4);
+            put_bytes(at, j, 6);
+            hlog("opcao: aviso %s", g_skip_notice ? "pulado" : "normal");
+        } else { hlog("troca de sequencia NAO encontrada: aviso normal, vsync normal"); g_turbo = 0; }
+    }
+    if (cfg_int("Debug", "SeqLog", 0)) CloseHandle(CreateThread(NULL, 0, seq_watch, NULL, 0, NULL));
     CloseHandle(CreateThread(NULL, 0, promo_thread, NULL, 0, NULL));
 }

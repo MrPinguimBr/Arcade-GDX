@@ -95,6 +95,7 @@ static HANDLE WINAPI h_CreateFileA(LPCSTR name, DWORD acc, DWORD share, LPSECURI
         SetLastError(ERROR_FILE_NOT_FOUND);
         return INVALID_HANDLE_VALUE;
     }
+    { extern int g_prof_files; if (g_prof_files) hlog("prof open %s", name); }
     return o_CreateFileA(name, acc, share, sa, disp, flags, tmpl);
 }
 
@@ -323,6 +324,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
         g_str_port = cfg_int("General", "StrComPort", 1);
         install_hooks();
         input_init();
+        profile_start();
     }
     return TRUE;
 }

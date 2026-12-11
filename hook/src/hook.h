@@ -36,6 +36,7 @@ void patches_apply(HMODULE exe);
 void net_hooks(HMODULE exe);
 void video_hooks(HMODULE exe);
 void exit_hooks(HMODULE exe);
+void profile_start(void);
 
 // ctrl.c
 void server_notify(const char *path);

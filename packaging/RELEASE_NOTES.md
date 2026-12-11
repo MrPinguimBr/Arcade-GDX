@@ -9,6 +9,13 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### New in 1.0.9: faster cabinet boot
+- The game now reaches the attract demo in about 35 s instead of about 80 s:
+  textures load in several threads, and only while the game is loading it draws without waiting
+  for vsync (it loads a little every frame). Gameplay keeps normal vsync. Option: **Fast boot**.
+- The NOTICE screen ("this game is for use exclusively in Japan") is skipped. Option: **Skip NOTICE**.
+- The Nintendo and Bandai Namco logos are still shown: they are part of the attract demo itself.
+
 ### Fixed in 1.0.8: game froze after creating a new card
 - The card picker pauses the game while it is open. When a card (new or old) was handed over right
   after the game resumed, the "Card Validation" screen could hang forever. The loader now waits until

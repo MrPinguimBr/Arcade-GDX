@@ -43,6 +43,7 @@ cards that keep your progress, controller setup in a window, and the English fan
 - 🇺🇸 **English.** The [MKDX-English-Mod](https://github.com/Harmmmm/MKDX-English-Mod) fan translation,
   downloaded and applied on your PC, with American spelling. Switch back to Japanese at any time.
 - 🎁 **QR promo characters and karts** unlocked; **race narrator** off. Both are options.
+- ⚡ **Fast boot**: the cabinet loading goes from about 80 s to about 35 s to the attract demo, and the NOTICE screen is skipped. Both are options.
 - 🖥️ **Steady full screen on Linux.** With gamescope installed, Alt+Tab never leaves the picture
   stuck in a corner.
 - 📦 **Portable.** Everything lives in one data folder (`recompdata`), so moving or backing up the
@@ -148,7 +149,7 @@ loads it at start, and the loader then:
   only, and points ALL.Net and Banapassport requests (WinHTTP) at the local server;
 - patches a few checks in memory (camera, card vendor, first network authentication), each one
   only after checking the original bytes, so another build of the game is left alone;
-- adds the options: promo items, narrator, the card window hook and the pause combo.
+- adds the options: promo items, narrator, fast boot, skip NOTICE, the card window hook and the pause combo.
 
 On Linux the game runs through Wine with DXVK in a prefix of its own. The build step copies your
 game into `recompdata/game` the cheapest way the disk allows: a reflink on btrfs/XFS (no extra

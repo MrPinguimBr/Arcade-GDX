@@ -28,6 +28,7 @@
 - **Inglês:** a tradução de fãs [MKDX-English-Mod](https://github.com/Harmmmm/MKDX-English-Mod),
   baixada e aplicada no seu PC.
 - Itens promocionais (QR) liberados e narrador desligado por padrão.
+- Boot rápido: o carregamento do gabinete cai de uns 80 s para uns 35 s até a demonstração, e a tela NOTICE é pulada. As duas coisas são opções.
 - **Tela cheia estável no Linux** com o gamescope: o Alt+Tab não deixa mais a imagem presa no canto.
 
 ## Como usar

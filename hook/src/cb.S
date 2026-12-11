@@ -50,3 +50,37 @@ _call_cb4:
     pop %ebp
     ret
 
+
+    .globl _present_stub
+# Substitui 0x841C27..0x841C31 (chamada de IDXGISwapChain::Present). Com g_turbo != 0, SyncInterval = 0
+# (sem esperar o vsync), para os quadros do boot passarem mais rapido.
+_present_stub:
+    incl _g_frames
+    cmpl $0, _g_turbo
+    je 1f
+    xor %eax, %eax
+1:
+    mov (%ebx), %ecx
+    mov 0x20(%ecx), %edx
+    push %esi
+    push %eax
+    push %ebx
+    call *%edx
+    jmp *_present_ret
+
+    .globl _seq_stub
+# Substitui 0x7551F7..0x7551FD (troca de sequencia: le a proxima em [esi+0x40] e chama 0x755C90).
+# seq_remap() pode trocar o numero (pular aviso/logos) e desliga o turbo depois do boot.
+_seq_stub:
+    mov 0x40(%esi), %eax
+    push %ecx
+    push %edx
+    push %eax
+    call _seq_remap
+    add $4, %esp
+    pop %edx
+    pop %ecx
+    mov %eax, 0x40(%esi)
+    push %eax
+    mov %esi, %eax
+    jmp *_seq_ret
