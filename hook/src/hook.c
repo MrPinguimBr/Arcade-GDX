@@ -263,6 +263,63 @@ void exit_hooks(HMODULE exe) {
 
 // A crash leaves its address and the stack in mkdxhook.log (access violations and other fatal
 // faults; C++ exceptions the game handles itself are not logged).
+//
+// The game's exe has ASLR: Windows usually loads it somewhere else than its preferred base 0x400000
+// (0xA20000, for example), Wine at 0x400000. Every address of the exe in the log is converted to the
+// preferred base ("exe 008552ff"), so it is the same on every PC and matches a disassembly of the exe.
+static uintptr_t g_exe_lo, g_exe_hi;      // where the exe is loaded in this run
+static void exe_range(void) {
+    BYTE *b = (BYTE*)GetModuleHandleA(NULL);
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew);
+    g_exe_lo = (uintptr_t)b;
+    g_exe_hi = (uintptr_t)b + nt->OptionalHeader.SizeOfImage;
+}
+static int in_exe_code(uintptr_t a) { return a >= g_exe_lo + 0x1000 && a < g_exe_hi; }
+static unsigned exe_va(uintptr_t a) { return (unsigned)(a - g_exe_lo + 0x400000); }
+// "exe 008552ff", "d3d10.dll+1a2b3" or "?"
+static void where(uintptr_t a, char *out, size_t n) {
+    if (in_exe_code(a)) { snprintf(out, n, "exe %08x", exe_va(a)); return; }
+    HMODULE m = NULL; char full[MAX_PATH];
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)a, &m) && m && GetModuleFileNameA(m, full, sizeof full)) {
+        char *s = strrchr(full, '\\');
+        snprintf(out, n, "%s+%lx", s ? s + 1 : full, (unsigned long)(a - (uintptr_t)m));
+        return;
+    }
+    snprintf(out, n, "%08lx?", (unsigned long)a);
+}
+static const char *fault_name(DWORD code) {
+    switch (code) {
+    case EXCEPTION_ACCESS_VIOLATION: return "acesso invalido a memoria";
+    case EXCEPTION_ILLEGAL_INSTRUCTION: return "instrucao invalida";
+    case EXCEPTION_INT_DIVIDE_BY_ZERO: return "divisao inteira por zero";
+    case EXCEPTION_STACK_OVERFLOW: return "estouro de pilha";
+    case 0xC0000409: return "verificacao de pilha do jogo";
+    }
+    return "?";
+}
+// Return addresses through the frame pointers (the game keeps them), each as "exe xxxxxxxx" or module+offset.
+static int ebp_chain(DWORD ebp, char *line, int size, int max) {
+    int k = 0;
+    DWORD *bp = (DWORD*)ebp;
+    for (int i = 0; i < max && bp && !IsBadReadPtr(bp, 8) && k < size - 48; i++) {
+        char w[80]; where(bp[1], w, sizeof w);
+        k += snprintf(line + k, size - k, " %s", w);
+        DWORD *nb = (DWORD*)bp[0];
+        if (nb <= bp) break;
+        bp = nb;
+    }
+    return k;
+}
+static void hex_at(const char *label, const BYTE *p, int n, const BYTE *mark) {
+    char line[200]; int k = 0;
+    for (int i = 0; i < n && k < (int)sizeof line - 6; i++) {
+        if (IsBadReadPtr(p + i, 1)) { k += snprintf(line + k, sizeof line - k, " ??"); continue; }
+        k += snprintf(line + k, sizeof line - k, p + i == mark ? " [%02X" : (p + i == mark + 1 ? "] %02X" : " %02X"), p[i]);
+    }
+    hlog("  %s:%s", label, line);
+}
+
 static LONG WINAPI crash_logger(EXCEPTION_POINTERS *e) {
     static volatile LONG n;
     DWORD code = e->ExceptionRecord->ExceptionCode;
@@ -278,14 +335,8 @@ static LONG WINAPI crash_logger(EXCEPTION_POINTERS *e) {
                 if (ct && !IsBadReadPtr(ct, 8) && !IsBadReadPtr((void*)(ct[1] + 8), 4)) name = (const char*)(ct[1] + 8);
             }
         }
-        char line[300]; int k = 0;
-        DWORD *bp = (DWORD*)e->ContextRecord->Ebp;           // the game keeps frame pointers
-        for (int i = 0; i < 14 && bp && !IsBadReadPtr(bp, 8) && k < 260; i++) {
-            k += snprintf(line + k, sizeof line - k, " %08lx", bp[1]);
-            DWORD *nb = (DWORD*)bp[0];
-            if (nb <= bp) break;
-            bp = nb;
-        }
+        char line[600];
+        ebp_chain(e->ContextRecord->Ebp, line, sizeof line, 14);
         hlog("excecao C++ %s;%s", name, line);
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -294,19 +345,34 @@ static LONG WINAPI crash_logger(EXCEPTION_POINTERS *e) {
         return EXCEPTION_CONTINUE_SEARCH;
     if (InterlockedIncrement(&n) > 4) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT *c = e->ContextRecord;
+    uintptr_t at = (uintptr_t)e->ExceptionRecord->ExceptionAddress;
+    char w[80]; where(at, w, sizeof w);
     hlog("FALHA 0x%08lx em %p (acesso %p) eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx ebp=%08lx esp=%08lx",
          code, e->ExceptionRecord->ExceptionAddress,
          e->ExceptionRecord->NumberParameters > 1 ? (void*)e->ExceptionRecord->ExceptionInformation[1] : NULL,
          c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
+    hlog("  = %s (%s), thread %lu", w, fault_name(code), GetCurrentThreadId());
+    hex_at("codigo", (const BYTE*)at - 24, 40, (const BYTE*)at);
+    char line[600]; int k = 0;
     DWORD *sp = (DWORD*)c->Esp;
-    char line[400]; int k = 0;
-    for (int i = 0; i < 48 && !IsBadReadPtr(sp + i, 4); i++) {
-        DWORD v = sp[i];
-        if (v >= 0x401000 && v < 0x940000) k += snprintf(line + k, sizeof line - k, " %08lx", v);
-        if (k > 340) break;
-    }
-    hlog("  pilha (enderecos do jogo):%s", line);
+    for (int i = 0; i < 256 && !IsBadReadPtr(sp + i, 4) && k < 540; i++)
+        if (in_exe_code(sp[i])) k += snprintf(line + k, sizeof line - k, " %08x", exe_va(sp[i]));
+    hlog("  pilha (enderecos do exe, base 0x400000):%s", k ? line : " nenhum");
+    ebp_chain(c->Ebp, line, sizeof line, 16);
+    hlog("  quadros (ebp):%s", line);
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// Windows version (or Wine), so a report says where it ran.
+static void log_system(void) {
+    HMODULE nt = GetModuleHandleA("ntdll.dll");
+    const char *(CDECL *wine_ver)(void) = nt ? (void*)GetProcAddress(nt, "wine_get_version") : NULL;
+    LONG (WINAPI *rtl_ver)(OSVERSIONINFOW *) = nt ? (void*)GetProcAddress(nt, "RtlGetVersion") : NULL;
+    OSVERSIONINFOW v = { sizeof v };
+    if (rtl_ver) rtl_ver(&v);
+    hlog("sistema: Windows %lu.%lu build %lu%s%s; exe carregado em %p (tamanho %lx)",
+         v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber,
+         wine_ver ? ", Wine " : "", wine_ver ? wine_ver() : "", (void*)g_exe_lo, (unsigned long)(g_exe_hi - g_exe_lo));
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
@@ -319,6 +385,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
         g_log = fopen(path, "w");
         snprintf(g_ini, sizeof g_ini, "%smkdxhook.ini", g_dir);
         hlog("mkdxhook carregado. pasta: %s", g_dir);
+        exe_range();
+        log_system();
         AddVectoredExceptionHandler(1, crash_logger);
         config_load();
         g_str_port = cfg_int("General", "StrComPort", 1);
