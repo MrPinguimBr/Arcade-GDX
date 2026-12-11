@@ -9,6 +9,19 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### Fixed in 1.0.10: Windows start-up problems (untested on real Windows yet, please report back)
+- **"Could not find any compatible Direct3D devices"** ([#1](https://github.com/MrPinguimBr/arcade-gdx/issues/1)):
+  the game starts with Direct3D 10, and 1.0.5 only added the cabinet's 1360x768 mode to Direct3D 9.
+  The loader now adds it to Direct3D 10 too, and full screen becomes a borderless window that covers the screen.
+- **"Drive F: is already in use"** ([#2](https://github.com/MrPinguimBr/arcade-gdx/issues/2)): when F: or G:
+  is taken by a disk or card reader, the game's files go to a folder in the data folder instead, and the game starts.
+- **Crash on the first loading screen** ([#3](https://github.com/MrPinguimBr/arcade-gdx/issues/3)): a division by
+  zero inside the game no longer closes it. The game goes on and `mkdxhook.log` records where it happened, so the
+  cause can be found. `[Debug] DivZeroGuard = 0` in `mkdxhook.ini` turns this off.
+- The crash log now shows addresses that match the game's exe on every PC, the code around the crash and the
+  Windows (or Wine) version. Before, Windows logs came out with an empty stack.
+- The Controls & Banapass window, the card picker and the pause screen are in English (Portuguese on a Portuguese system).
+
 ### New in 1.0.9: faster cabinet boot
 - The game now reaches the attract demo in about 35 s instead of about 80 s:
   textures load in several threads, and only while the game is loading it draws without waiting
