@@ -3,4 +3,8 @@
 HERE="${APPDIR:-$(cd "$(dirname "$0")" && pwd)}"
 export ARCADEGDX_INSTALL="$HERE"
 export ARCADEGDX_LAUNCHER="${APPIMAGE:-$HERE/AppRun}"
+# the AppImage itself is read-only: its data goes in "recompdata" next to the .AppImage file
+if [ -n "${APPIMAGE:-}" ] && [ -z "${ARCADEGDX_DATA:-}" ] && [ -z "${RECOMPLAUNCHER_DATA:-}" ]; then
+  export ARCADEGDX_DATA="$(dirname "$APPIMAGE")/recompdata"
+fi
 exec "$HERE/bin/agdx/agdx" "$@"

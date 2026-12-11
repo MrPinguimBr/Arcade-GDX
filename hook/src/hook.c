@@ -248,6 +248,7 @@ static void install_hooks(void) {
     video_hooks(exe);
     exit_hooks(exe);
     drive_hooks(exe);
+    dinput_hooks(exe);
 }
 
 // Who closes the game: logged with the caller's address.

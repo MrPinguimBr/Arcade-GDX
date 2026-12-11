@@ -9,6 +9,12 @@ python3 -m pip install --quiet ${PIP_EXTRA:-} pyinstaller PySide6-Essentials
 rm -rf build/pyi dist/ArcadeGDX
 python3 -m PyInstaller --noconfirm --clean --name agdx --onedir --workpath build/pyi --distpath build/pyi/dist \
   --collect-submodules agdx --exclude-module tkinter run.py
+# Qt's platform plugins must be there, or the windows can't open (PyInstaller drops them silently when
+# QtCore can't load on the build machine, as happened up to 1.0.9)
+P=build/pyi/dist/agdx/_internal/PySide6/Qt/plugins/platforms
+for f in libqxcb.so libqwayland.so; do
+  [ -f "$P/$f" ] || { echo "ERROR: $P/$f is missing (Qt platform plugin)"; exit 1; }
+done
 R=dist/ArcadeGDX
 mkdir -p "$R/bin" "$R/hook" "$R/third_party"
 cp -r build/pyi/dist/agdx "$R/bin/agdx"

@@ -68,7 +68,9 @@ static void process(const uint8_t *p, int n) {
         case 0x12: out[o++] = 1; out[o++] = 0x30; break;
         case 0x13: out[o++] = 1; out[o++] = 0x10; break;
         case 0x14: {
-            static const uint8_t feat[] = { 0x01,2,12,0, 0x02,2,0,0, 0x03,8,16,0, 0x12,18,0,0, 0x00 };
+            // 16 chaves por jogador: com 12 o jogo ignorava 1.3..1.0, onde fica o botao Mario (1.1)
+            uint8_t feat[] = { 0x01,2,16,0, 0x02,2,0,0, 0x03,8,16,0, 0x12,18,0,0, 0x00 };
+            feat[2] = (uint8_t)cfg_int("General", "JvsSwitches", 16);
             out[o++] = 1; memcpy(out + o, feat, sizeof feat); o += sizeof feat; break;
         }
         case 0x15: while (i < dn && d[i]) i++; i++; out[o++] = 1; break;

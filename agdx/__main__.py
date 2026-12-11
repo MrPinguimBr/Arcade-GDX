@@ -13,6 +13,15 @@ Internal: server, popup card|pause, english apply|revert|status.
 import os
 import sys
 
+if getattr(sys, "frozen", False) and os.name != "nt":
+    # This process already has its libraries loaded. Programs it starts (wine, gamescope, xdg-open...)
+    # must not get PyInstaller's bundled libraries (an old libstdc++) first in LD_LIBRARY_PATH.
+    _orig = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if _orig:
+        os.environ["LD_LIBRARY_PATH"] = _orig
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
+
 
 def _fix_stdio():
     # A windowed Windows build has no console: use the handles we were given (RecompLauncher's pipe)

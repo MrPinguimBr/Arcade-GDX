@@ -106,7 +106,8 @@ release in case your system has none.
 | --- | --- | --- |
 | Steer | ← → | Left stick |
 | Accelerate / Brake | ↑ / ↓ | RT / LT |
-| Item / Confirm | Space | A |
+| Item / Confirm (wheel item buttons) | Space / R | A / Y |
+| Mario button (moves down in name entry and character select) | E | X |
 | Insert coin | 5 | Back / Select |
 | Start | Enter | Start |
 | Touch Banapass card | F3 | LB |

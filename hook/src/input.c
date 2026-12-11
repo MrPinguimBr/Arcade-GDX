@@ -20,13 +20,13 @@ typedef struct { DWORD dwPacketNumber; XGP Gamepad; } XST;
 static DWORD (WINAPI *pXInputGetState)(DWORD, XST*);
 
 enum { A_STEER, A_STEER_L, A_STEER_R, A_GAS, A_BRAKE, A_ITEM, A_START, A_COIN, A_TEST, A_SERVICE, A_CARD,
-       A_UP, A_DOWN, A_LEFT, A_RIGHT, A_B1, A_B2, A_B3, A_COUNT };
+       A_UP, A_DOWN, A_LEFT, A_RIGHT, A_B1, A_B2, A_B3, A_MARIO, A_COUNT };
 static const char *anames[A_COUNT] = { "Steer", "SteerLeft", "SteerRight", "Gas", "Brake", "Item", "Start", "Coin",
-    "Test", "Service", "Card", "Up", "Down", "Left", "Right", "Button1", "Button2", "Button3" };
+    "Test", "Service", "Card", "Up", "Down", "Left", "Right", "Button1", "Button2", "Button3", "Mario" };
 static const char *adef[A_COUNT] = {
     "PAD:LX", "KEY:LEFT", "KEY:RIGHT", "KEY:UP, PAD:RT", "KEY:DOWN, PAD:LT", "KEY:SPACE, PAD:A", "KEY:ENTER, PAD:START",
     "KEY:5, PAD:BACK", "KEY:F1", "KEY:F2", "KEY:F3, PAD:LB", "KEY:W, PAD:DPAD_UP", "KEY:S, PAD:DPAD_DOWN",
-    "KEY:A, PAD:DPAD_LEFT", "KEY:D, PAD:DPAD_RIGHT", "KEY:Q, PAD:B", "KEY:E, PAD:X", "KEY:R, PAD:Y" };
+    "KEY:A, PAD:DPAD_LEFT", "KEY:D, PAD:DPAD_RIGHT", "KEY:Q, PAD:B", "", "KEY:R, PAD:Y", "KEY:E, PAD:X" };
 
 enum { BT_KEY, BT_PADBTN, BT_PADAXIS, BT_JOYBTN, BT_JOYAXIS, BT_JOYPOV };
 // modo de eixo: 0 = meio-eixo (+/-), 1 = curso completo (pedal), 2 = eixo inteiro (volante)
@@ -142,9 +142,12 @@ void config_load(void) {
     inv_gas = cfg_int("Analog", "InvertGas", 0);
     inv_brake = cfg_int("Analog", "InvertBrake", 0);
     // bits JVS (byte0: b7 Start b6 Service b5 Up b4 Down b3 Left b2 Right b1 Push1 b0 Push2; byte1: b7 Push3 ...)
+    // No teste de I/O do jogo: 1.5 e 1.4 = botoes de item (esquerdo e direito do volante), 1.1 = botao
+    // Mario, 0.1 = Enter do menu de teste (issue #4).
     static const struct { int f; const char *k; int by, bit; } m[] = {
         {A_START,"Start",0,7},{A_UP,"Up",0,5},{A_DOWN,"Down",0,4},{A_LEFT,"Left",0,3},{A_RIGHT,"Right",0,2},
-        {A_ITEM,"Item",0,1},{A_B1,"Button1",0,0},{A_B2,"Button2",1,7},{A_B3,"Button3",1,6},{-1,0,0,0}};
+        {A_ITEM,"Item",1,5},{A_B1,"Button1",0,1},{A_B2,"Button2",1,7},{A_B3,"Button3",1,4},{A_MARIO,"Mario",1,1},
+        {-1,0,0,0}};
     for (int i = 0; i < A_COUNT; i++) map_byte[i] = -1;
     for (int i = 0; m[i].f >= 0; i++) {
         char v[16]; GetPrivateProfileStringA("JvsBits", m[i].k, "", v, sizeof v, g_ini);

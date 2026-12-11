@@ -78,6 +78,34 @@ def md5(path):
     return h.hexdigest()
 
 
+def broken_data(folder):
+    """The game's .pac archives whose header is damaged (a bad or unfinished copy). The game divides by
+    the header's alignment while loading, so such a file crashes it on the first loading screen."""
+    bad = []
+    for root, dirs, names in os.walk(os.path.join(folder, "Data")):
+        for n in names:
+            if n.lower().endswith(".pac"):
+                bad += broken_data_one(folder, os.path.relpath(os.path.join(root, n), folder))
+    return sorted(bad)
+
+
+def broken_data_one(folder, rel):
+    """[rel] if that one .pac of folder is damaged, else []."""
+    p = os.path.join(folder, rel)
+    try:
+        size = os.path.getsize(p)
+        with open(p, "rb") as f:
+            h = f.read(20)
+    except OSError:
+        return [rel]
+    if len(h) < 20:
+        return [rel]
+    count, align = int.from_bytes(h[4:8], "little"), int.from_bytes(h[12:16], "little")
+    if h[:4] != b"pack" or not align or align & (align - 1) or align > 0x10000 or size < 20 + 16 * count:
+        return [rel]
+    return []
+
+
 def check_source(source):
     if not source or not os.path.isdir(source):
         raise WrongInput("That folder doesn't exist. Pick the folder of your Mario Kart Arcade GP DX dump.")
@@ -91,6 +119,11 @@ def check_source(source):
     if md5(exe) != paths.GAME_MD5:
         raise WrongInput("This MK_AGP3_FINAL.exe is not version 1.18.16 (JPN, 2018-12-18), the only one "
                          "Arcade GDX supports. Use an unmodified 1.18.16 dump.")
+    bad = broken_data(os.path.dirname(exe))
+    if bad:
+        raise WrongInput(f"{len(bad)} game file(s) in your copy are damaged (incomplete download or copy), and "
+                         f"the game would crash on its first loading screen: " + ", ".join(bad[:5]) +
+                         (" ..." if len(bad) > 5 else "") + ". Get those files again from your dump.")
     return os.path.dirname(exe)
 
 
@@ -308,6 +341,10 @@ def install_loader():
         shutil.copy2(default, paths.INI)
         return
     changed = False
+    # 1.0.10: E / X became the Mario button (JVS 1.1); they used to be "Button2"
+    if u.has_section("Bindings") and not u.has_option("Bindings", "Mario") and \
+            u.get("Bindings", "Button2", fallback="").replace(" ", "").upper() == "KEY:E,PAD:X":
+        u.set("Bindings", "Mario", "KEY:E, PAD:X"); u.set("Bindings", "Button2", ""); changed = True
     for s in d.sections():
         if not u.has_section(s):
             u.add_section(s); changed = True
@@ -434,6 +471,20 @@ def prepare(source, lang="en", force=False, accept_runtimes=False):
     refresh_patched(None if in_place else source, copy_set)
     if not in_place:
         assemble(source, copy_set, 0.30, 0.45)
+    src = source or mark.get("source") or setting("source")
+    bad = broken_data(paths.GAME)
+    for rel in bad:                              # a damaged file in the built folder: copy it again
+        orig = os.path.join(src, rel) if src else None
+        if orig and os.path.isfile(orig) and rel not in broken_data_one(src, rel):
+            dst = os.path.join(paths.GAME, rel)
+            if os.path.lexists(dst):
+                os.remove(dst)
+            shutil.copy2(orig, dst)
+    bad = broken_data(paths.GAME)
+    if bad:
+        raise Fail(f"{len(bad)} game file(s) are damaged (incomplete download or copy), and the game would crash "
+                   f"on its first loading screen: " + ", ".join(bad[:5]) + (" ..." if len(bad) > 5 else "") +
+                   ". Get those files again from your dump and build again.")
     progress(0.46, "Installing the Arcade GDX loader")
     install_loader()
 

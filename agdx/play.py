@@ -124,6 +124,13 @@ def play(lang=None, extra=()):
         if got != lang:
             print("The English translation isn't downloaded yet: build again to get it.", flush=True)
     prepare.install_loader()
+    bad = prepare.broken_data(paths.GAME)
+    if bad:
+        message(f"{len(bad)} game file(s) are damaged and the game would crash on its first loading screen: "
+                + ", ".join(bad[:5]) + (" ..." if len(bad) > 5 else "") +
+                ". Open Arcade GDX and press Build again; if it says your copy is damaged, get those files "
+                "again from your dump.")
+        return 1
 
     from . import server
     srv = server.start(server_port())

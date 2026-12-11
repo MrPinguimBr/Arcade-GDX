@@ -21,6 +21,17 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See th
 - The crash log now shows addresses that match the game's exe on every PC, the code around the crash and the
   Windows (or Wine) version. Before, Windows logs came out with an empty stack.
 - The Controls & Banapass window, the card picker and the pause screen are in English (Portuguese on a Portuguese system).
+- **Damaged game files** ([#3](https://github.com/MrPinguimBr/Arcade-GDX/issues/3)): the usual cause of that
+  crash is a damaged `.pac` file (an incomplete download or copy). Build and Play now check the game's files and
+  name the damaged ones.
+- **Item and Mario buttons** ([#4](https://github.com/MrPinguimBr/Arcade-GDX/issues/4), thanks @medinamanuel):
+  the JVS board now reports 16 switches per player (the Mario button, 1.1, was dropped). Item is the wheel's item
+  button (1.5, Space / A), the second item button (1.4) is R / Y, and the new **Mario button** (1.1) is E / X.
+  The game no longer sees controllers through DirectInput, where its leftover PC bindings made X confirm.
+- **Linux AppImage** ([#5](https://github.com/MrPinguimBr/Arcade-GDX/issues/5), thanks @medinamanuel): its data
+  goes in `recompdata` next to the `.AppImage` (the AppImage itself is read-only); `wine`, `gamescope` and
+  `winetricks` no longer get the bundled libraries in `LD_LIBRARY_PATH`; the Qt platform plugins (X11 / Wayland)
+  are in the Linux build again.
 
 ### New in 1.0.9: faster cabinet boot
 - The game now reaches the attract demo in about 35 s instead of about 80 s:

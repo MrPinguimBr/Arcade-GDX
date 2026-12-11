@@ -37,6 +37,7 @@ ACTIONS = [
         ("Gas", "Acelerar", "analog"),
         ("Brake", "Frear", "analog"),
         ("Item", "Item / Confirmar", "button"),
+        ("Mario", "Botão Mario", "button"),
     ]),
     ("Fliperama", [
         ("Coin", "Inserir ficha", "button"),
@@ -47,8 +48,8 @@ ACTIONS = [
     ]),
     ("Botões extras", [
         ("Up", "Cima", "button"), ("Down", "Baixo", "button"), ("Left", "Esquerda", "button"),
-        ("Right", "Direita", "button"), ("Button1", "Botão 1", "button"), ("Button2", "Botão 2", "button"),
-        ("Button3", "Botão 3", "button"),
+        ("Right", "Direita", "button"), ("Button1", "Botão 1 (Enter do menu de teste)", "button"),
+        ("Button2", "Botão 2", "button"), ("Button3", "Item (botão direito do volante)", "button"),
     ]),
 ]
 DEFAULTS = {
@@ -56,7 +57,8 @@ DEFAULTS = {
     "Brake": "KEY:DOWN, PAD:LT", "Item": "KEY:SPACE, PAD:A", "Start": "KEY:ENTER, PAD:START",
     "Coin": "KEY:5, PAD:BACK", "Test": "KEY:F1", "Service": "KEY:F2", "Card": "KEY:F3, PAD:LB",
     "Up": "KEY:W, PAD:DPAD_UP", "Down": "KEY:S, PAD:DPAD_DOWN", "Left": "KEY:A, PAD:DPAD_LEFT",
-    "Right": "KEY:D, PAD:DPAD_RIGHT", "Button1": "KEY:Q, PAD:B", "Button2": "KEY:E, PAD:X", "Button3": "KEY:R, PAD:Y",
+    "Right": "KEY:D, PAD:DPAD_RIGHT", "Button1": "KEY:Q, PAD:B", "Button2": "", "Button3": "KEY:R, PAD:Y",
+    "Mario": "KEY:E, PAD:X",
 }
 
 PAD_BUTTONS = [("A", 0x1000), ("B", 0x2000), ("X", 0x4000), ("Y", 0x8000), ("BACK", 0x20), ("START", 0x10),

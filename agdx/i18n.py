@@ -52,6 +52,8 @@ EN = {
     "Botões extras": "Extra buttons",
     "Cima": "Up", "Baixo": "Down", "Esquerda": "Left", "Direita": "Right",
     "Botão 1": "Button 1", "Botão 2": "Button 2", "Botão 3": "Button 3",
+    "Botão Mario": "Mario button", "Botão 1 (Enter do menu de teste)": "Button 1 (test menu Enter)",
+    "Item (botão direito do volante)": "Item (right wheel button)",
     # binding names (config.describe)
     "clique analógico esq.": "left stick click",
     "clique analógico dir.": "right stick click",

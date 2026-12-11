@@ -6,7 +6,8 @@ Arcade GDX only writes in two places, like a portable emulator:
               from the player's copy, the Wine prefix, the Banapass cards, logs and caches.
 
 DATA is, in order: --data on the command line, RECOMPLAUNCHER_DATA (set by RecompLauncher),
-ARCADEGDX_DATA, or "recompdata" inside the release folder.
+ARCADEGDX_DATA, or "recompdata" inside the release folder (next to the .AppImage file for the
+AppImage; ~/.local/share/ArcadeGDX if the release folder is read-only).
 """
 import os
 import sys
@@ -42,7 +43,14 @@ def _data():
         v = os.environ.get(k)
         if v:
             return os.path.abspath(os.path.expanduser(v))
-    return os.path.join(INSTALL, "recompdata")
+    if os.access(INSTALL, os.W_OK):
+        return os.path.join(INSTALL, "recompdata")
+    # read-only release folder (a mounted AppImage, a system install): use the user's data folder
+    if WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "ArcadeGDX")
 
 
 DATA = _data()
@@ -82,6 +90,14 @@ def self_cmd(*args):
 def child_env(extra=None):
     """Environment for our own sub-processes: they must find the same DATA folder."""
     env = dict(os.environ)
+    if FROZEN and not WINDOWS:
+        # PyInstaller puts its own libraries (an old libstdc++...) first in LD_LIBRARY_PATH; system
+        # programs started from here (wine, gamescope, winetricks) must get the original value back
+        orig = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        if orig:
+            env["LD_LIBRARY_PATH"] = orig
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
     env["ARCADEGDX_DATA"] = DATA
     env["ARCADEGDX_INSTALL"] = INSTALL
     if extra:

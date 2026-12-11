@@ -12,6 +12,7 @@ int iat_hook_quiet(HMODULE mod, const char *dll, const char *func, void *repl, v
 
 // drives.c (F:/G: of the game sent to folders when the letters are taken on Windows)
 void drive_hooks(HMODULE exe);
+void dinput_hooks(HMODULE exe);   // dinput.c
 const char *drive_path_a(const char *p, char *buf, size_t n);
 const wchar_t *drive_path_w(const wchar_t *p, wchar_t *buf, size_t n);
 
