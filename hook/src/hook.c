@@ -235,6 +235,7 @@ static void install_hooks(void) {
     if (!o_CreateFileA) o_CreateFileA = CreateFileA;
     patches_apply(exe);
     net_hooks(exe);
+    video_hooks(exe);
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {

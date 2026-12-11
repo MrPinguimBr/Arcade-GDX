@@ -9,6 +9,13 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### Fixed in 1.0.5: "Could not find any compatible Direct3D devices" on Windows (#1)
+- The game looks for the cabinet's 1360x768 display mode, which most PC monitors don't list. On Windows
+  the loader now adds that mode to what Direct3D reports and shows the game in a borderless window that
+  covers the screen. Linux is unchanged (Wine and gamescope already handle it).
+- To turn it off: `Borderless = 0` under `[Video]` in `recompdata/game/mkdxhook.ini`. If the error
+  still shows, please attach `recompdata/game/mkdxhook.log` to the issue.
+
 ### New in 1.0.4: controllers in the settings and build windows
 - **Controls & Banapass** and the **Arcade GDX** window work with a controller: the D-pad or stick moves
   to the nearest control on screen (a yellow frame shows where you are), A presses, ticks or opens a
