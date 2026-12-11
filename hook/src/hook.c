@@ -105,6 +105,7 @@ static BOOL WINAPI h_ReadFile(HANDLE h, LPVOID buf, DWORD n, LPDWORD rd, LPOVERL
         if (rd) *rd = got;
         return TRUE;
     }
+    if (h && h == g_str_handle) { static int said; if (said++ < 3) hlog("STR: ReadFile (sem Ex) de %d bytes", (int)n); }
     return o_ReadFile(h, buf, n, rd, ov);
 }
 
@@ -114,6 +115,7 @@ static BOOL WINAPI h_WriteFile(HANDLE h, LPCVOID buf, DWORD n, LPDWORD wr, LPOVE
         if (wr) *wr = n;
         return TRUE;
     }
+    if (h && h == g_str_handle) { static int said; if (said++ < 3) hlog("STR: WriteFile (sem Ex) de %d bytes", (int)n); }
     return o_WriteFile(h, buf, n, wr, ov);
 }
 
@@ -167,6 +169,7 @@ static BOOL WINAPI h_ReadFileEx(HANDLE h, LPVOID buf, DWORD n, LPOVERLAPPED ov, 
     if (h && h == g_str_handle) {
         static const char reply[] = "C01";
         DWORD k = n < 3 ? n : 3;
+        static int said; if (said++ < 5) hlog("STR -> C01 (leitura de %d bytes)", (int)n);
         memcpy(buf, reply, k);
         Sleep(4);
         complete_later(fn, ov, k);
