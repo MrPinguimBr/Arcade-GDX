@@ -8,93 +8,242 @@
       "id": "game",
       "label": "Your Mario Kart Arcade GP DX 1.18.16 (JPN) folder, the one with MK_AGP3_FINAL.exe.",
       "help": "Only the unmodified 1.18.16 build (2018-12-18) works. Your folder is never changed.",
-      "formats": [{ "type": "folder" }],
-      "check": { "file": "MK_AGP3_FINAL.exe" }
+      "formats": [
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "file": "MK_AGP3_FINAL.exe"
+      }
     }
   ],
   "prepare": {
-    "program": ["ArcadeGDX.exe", "ArcadeGDX.AppImage", "ArcadeGDX.sh"],
-    "args": ["--prepare", "--game={input:game}", "--data", "{data}"],
+    "program": [
+      "ArcadeGDX.exe",
+      "ArcadeGDX.AppImage",
+      "ArcadeGDX.sh"
+    ],
+    "args": [
+      "--prepare",
+      "--game={input:game}",
+      "--data",
+      "{data}",
+      "--lang=ja"
+    ],
     "label": "Building the game folder, the Wine prefix and the English translation",
-    "done": ["{data}/game/.arcadegdx-build"]
+    "done": [
+      "{data}/game/.arcadegdx-build"
+    ],
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "english",
+        "label": "English translation",
+        "note": "Downloads the MKDX-English-Mod fan translation from its GitHub during the build and applies it. Off: the original Japanese.",
+        "args": [
+          "--lang=en"
+        ],
+        "default": true
+      },
+      {
+        "id": "msruntimes",
+        "label": "Microsoft DirectX 9 and Visual C++ 2010 for Wine",
+        "note": "Needed on Linux: winetricks downloads them from Microsoft and installs them, with DXVK, in the game's own Wine prefix.",
+        "os": [
+          "linux"
+        ],
+        "required": true,
+        "args": [
+          "--accept-microsoft-runtimes"
+        ],
+        "license": {
+          "name": "Microsoft DirectX End-User Runtime and Visual C++ 2010 redistributable license terms",
+          "url": "https://www.microsoft.com/en-us/download/details.aspx?id=8109"
+        }
+      }
+    ]
   },
   "start": {
-    "program": ["ArcadeGDX.exe", "ArcadeGDX.AppImage", "ArcadeGDX.sh"],
-    "args": ["--play", "--data", "{data}"]
+    "program": [
+      "ArcadeGDX.exe",
+      "ArcadeGDX.AppImage",
+      "ArcadeGDX.sh"
+    ],
+    "args": [
+      "--play",
+      "--data",
+      "{data}"
+    ]
   },
   "config": [
     {
       "id": "main",
       "format": "ini",
-      "file": [{ "path": "{data}/game/mkdxhook.ini" }]
+      "file": [
+        {
+          "path": "{data}/game/mkdxhook.ini"
+        }
+      ]
     }
   ],
   "settings": [
     {
-      "id": "language", "label": "Language", "in": "args",
-      "help": "English is the MKDX-English-Mod fan translation, downloaded on your PC. Japanese is the original.",
-      "choices": [
-        { "label": "English", "args": ["--lang=en"] },
-        { "label": "Japanese", "args": ["--lang=ja"] }
-      ]
-    },
-    {
-      "id": "narrator", "label": "Race narrator",
+      "id": "narrator",
+      "label": "Race narrator",
       "help": "The announcer's voice commenting the race.",
       "choices": [
-        { "label": "Off", "set": { "Options/Narrator": "0" } },
-        { "label": "On", "set": { "Options/Narrator": "1" } }
+        {
+          "label": "Off",
+          "set": {
+            "Options/Narrator": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Options/Narrator": "1"
+          }
+        }
       ],
-      "defaults": { "Options/Narrator": "0" }
+      "defaults": {
+        "Options/Narrator": "0"
+      }
     },
     {
-      "id": "promo", "label": "QR promo items",
+      "id": "promo",
+      "label": "QR promo items",
       "help": "Characters and karts that arcades gave out with QR codes are unlocked on your Banapass.",
       "choices": [
-        { "label": "Unlocked", "set": { "Options/PromoItems": "1" } },
-        { "label": "Like the arcade", "set": { "Options/PromoItems": "0" } }
+        {
+          "label": "Unlocked",
+          "set": {
+            "Options/PromoItems": "1"
+          }
+        },
+        {
+          "label": "Like the arcade",
+          "set": {
+            "Options/PromoItems": "0"
+          }
+        }
       ],
-      "defaults": { "Options/PromoItems": "1" }
+      "defaults": {
+        "Options/PromoItems": "1"
+      }
     },
     {
-      "id": "cardpicker", "label": "Banapass picker",
+      "id": "cardpicker",
+      "label": "Banapass picker",
       "help": "When the game asks for your card, a window opens to pick, create or delete a Banapass.",
       "choices": [
-        { "label": "On", "set": { "Options/CardPicker": "1" } },
-        { "label": "Off", "set": { "Options/CardPicker": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "Options/CardPicker": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "Options/CardPicker": "0"
+          }
+        }
       ],
-      "defaults": { "Options/CardPicker": "1" }
+      "defaults": {
+        "Options/CardPicker": "1"
+      }
     },
     {
-      "id": "pause", "label": "Start + Select pause",
+      "id": "pause",
+      "label": "Start + Select pause",
       "help": "Pauses the game and asks whether to keep playing or save and quit.",
       "choices": [
-        { "label": "On", "set": { "Options/PauseCombo": "1" } },
-        { "label": "Off", "set": { "Options/PauseCombo": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "Options/PauseCombo": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "Options/PauseCombo": "0"
+          }
+        }
       ],
-      "defaults": { "Options/PauseCombo": "1" }
+      "defaults": {
+        "Options/PauseCombo": "1"
+      }
     },
     {
-      "id": "gamescope", "label": "Steady full screen (Linux)",
+      "id": "gamescope",
+      "label": "Steady full screen (Linux)",
       "help": "Runs the game inside gamescope when it is installed, so Alt+Tab never leaves the picture in a corner.",
       "choices": [
-        { "label": "On", "set": { "Options/Gamescope": "1" } },
-        { "label": "Off", "set": { "Options/Gamescope": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "Options/Gamescope": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "Options/Gamescope": "0"
+          }
+        }
       ],
-      "defaults": { "Options/Gamescope": "1" }
+      "defaults": {
+        "Options/Gamescope": "1"
+      }
     }
   ],
-  "saves": ["{data}/cards", "{data}/saves", "{data}/game/mkdxhook.ini"],
+  "saves": [
+    "{data}/cards",
+    "{data}/saves",
+    "{data}/game/mkdxhook.ini"
+  ],
   "folders": {
-    "logs": [{ "path": "{data}/game" }],
-    "cards": [{ "path": "{data}/cards" }]
+    "game": [
+      {
+        "path": "{data}/game"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/game"
+      }
+    ],
+    "cards": [
+      {
+        "path": "{data}/cards"
+      }
+    ]
   },
   "actions": [
-    { "id": "cards", "label": "Banapass Cards", "help": "Your virtual Banapass cards, one file each.", "open": "cards" }
+    {
+      "id": "cards",
+      "label": "Banapass Cards",
+      "help": "Your virtual Banapass cards, one file each.",
+      "open": "cards"
+    }
   ],
-  "exit_codes": { "0": "ok" },
+  "exit_codes": {
+    "0": "ok"
+  },
   "system": {
-    "windows": { "version": "10", "graphics": { "d3d9": "9" } },
-    "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.1" } }
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "d3d9": "9"
+      }
+    },
+    "linux": {
+      "glibc": "2.35",
+      "graphics": {
+        "vulkan": "1.1"
+      }
+    }
   }
 }
