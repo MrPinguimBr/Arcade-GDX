@@ -1,4 +1,4 @@
-// Native test of div_insn_len:  gcc -I../src divlen_test.c ../src/divlen.c -o /tmp/t && /tmp/t
+// Native test of div_insn_len:  gcc -I../src divlen_test.c -o /tmp/divlen_test && /tmp/divlen_test
 #include <stdio.h>
 #include "divlen.h"
 
