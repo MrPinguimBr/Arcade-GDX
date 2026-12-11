@@ -8,6 +8,12 @@ extern char g_dir[MAX_PATH];
 extern char g_ini[MAX_PATH];
 void hlog(const char *fmt, ...);
 int iat_hook(HMODULE mod, const char *dll, const char *func, void *repl, void **orig);
+int iat_hook_quiet(HMODULE mod, const char *dll, const char *func, void *repl, void **orig);  // no log when absent
+
+// drives.c (F:/G: of the game sent to folders when the letters are taken on Windows)
+void drive_hooks(HMODULE exe);
+const char *drive_path_a(const char *p, char *buf, size_t n);
+const wchar_t *drive_path_w(const wchar_t *p, wchar_t *buf, size_t n);
 
 // jvs.c
 void jvs_reset(void);
