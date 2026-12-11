@@ -1,5 +1,4 @@
 """Arcade GDX window: pick your copy of the game, build it, play, open the settings."""
-import locale
 import os
 import sys
 
@@ -9,6 +8,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout
                                QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QVBoxLayout,
                                QWidget)
 
+from .i18n import portuguese
 from . import paths, plat, prepare
 
 PT = {
@@ -40,11 +40,7 @@ PT = {
 
 
 def tr(s):
-    try:
-        lang = (locale.getlocale()[0] or os.environ.get("LANG", "")).lower()
-    except Exception:
-        lang = ""
-    return PT.get(s, s) if lang.startswith("pt") else s
+    return PT.get(s, s) if portuguese() else s
 
 
 class Builder(QMainWindow):
