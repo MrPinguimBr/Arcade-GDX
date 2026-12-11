@@ -38,7 +38,8 @@ cards that keep your progress, controller setup in a window, and the English fan
 - ⏸️ **Start + Select pauses** and asks whether to keep playing or save and quit.
   Quitting backs up your cards first.
 - 🎮 **Controls in a window.** Keyboard, Xbox/PlayStation controllers and wheels, several inputs per
-  action, live meters. Changes apply while the game runs.
+  action, live meters. Changes apply while the game runs. Every Arcade GDX window can be used with a
+  controller too (D-pad moves, A presses, B goes back, LB / RB switch tabs).
 - 🇺🇸 **English.** The [MKDX-English-Mod](https://github.com/Harmmmm/MKDX-English-Mod) fan translation,
   downloaded and applied on your PC, with American spelling. Switch back to Japanese at any time.
 - 🎁 **QR promo characters and karts** unlocked; **race narrator** off. Both are options.

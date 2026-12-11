@@ -9,6 +9,13 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### New in 1.0.4: controllers in the settings and build windows
+- **Controls & Banapass** and the **Arcade GDX** window work with a controller: the D-pad or stick moves
+  to the nearest control on screen (a yellow frame shows where you are), A presses, ticks or opens a
+  list, B closes a list or a dialog, LB / RB switch tabs and left / right move the sliders.
+- Binding a control with a controller: move to **＋**, press A, then press the button you want. The
+  button you just bound doesn't also press anything in the window.
+
 ### New in 1.0.3: controllers in the card and pause windows
 - The Banapass picker and the Start + Select pause window work with a controller: D-pad or stick to move,
   A to confirm, B to go back (play without a card / keep playing), Start to use the selected card.

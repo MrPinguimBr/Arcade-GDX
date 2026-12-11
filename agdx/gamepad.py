@@ -2,7 +2,7 @@
 
 No extra libraries: evdev devices on Linux (the same /dev/input files SDL reads), XInput on Windows.
 poll() returns edges: "up", "down", "left", "right", "ok" (A / Cross, on release), "back" (B / Circle,
-on release) and "start" (on release). Acting on release keeps the press from reaching the game when
+on release), "start", "lb" and "rb" (on release). Acting on release keeps the press from reaching the game when
 it resumes.
 """
 import os
@@ -18,7 +18,7 @@ class _Edges:
 
     def update(self, held):
         out = [n for n in ("up", "down", "left", "right") if n in held and n not in self.prev]
-        out += [n for n in ("ok", "back", "start") if n in self.prev and n not in held and n not in self.ignore]
+        out += [n for n in ("ok", "back", "start", "lb", "rb") if n in self.prev and n not in held and n not in self.ignore]
         self.ignore &= held
         self.prev = set(held)
         return out
@@ -26,7 +26,7 @@ class _Edges:
 
 # ---------------------------------------------------------------- Linux (evdev)
 EV_KEY, EV_ABS = 1, 3
-BTN_SOUTH, BTN_EAST, BTN_START = 0x130, 0x131, 0x13B
+BTN_SOUTH, BTN_EAST, BTN_START, BTN_TL, BTN_TR = 0x130, 0x131, 0x13B, 0x136, 0x137
 BTN_DPAD = {0x220: "up", 0x221: "down", 0x222: "left", 0x223: "right"}
 ABS_X, ABS_Y, ABS_HAT0X, ABS_HAT0Y = 0x00, 0x01, 0x10, 0x11
 EVENT = struct.Struct("llHHi")
@@ -93,7 +93,8 @@ class _LinuxPads:
                 for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
                     _, _, typ, code, val = EVENT.unpack_from(data, off)
                     if typ == EV_KEY:
-                        name = {BTN_SOUTH: "ok", BTN_EAST: "back", BTN_START: "start"}.get(code) or BTN_DPAD.get(code)
+                        name = {BTN_SOUTH: "ok", BTN_EAST: "back", BTN_START: "start", BTN_TL: "lb",
+                                BTN_TR: "rb"}.get(code) or BTN_DPAD.get(code)
                         if name:
                             st[name] = val != 0
                     elif typ == EV_ABS:
@@ -155,7 +156,7 @@ class _WinPads:
             g = s.Gamepad
             b = g.wButtons
             for bit, name in ((0x1, "up"), (0x2, "down"), (0x4, "left"), (0x8, "right"), (0x10, "start"),
-                              (0x1000, "ok"), (0x2000, "back")):
+                              (0x1000, "ok"), (0x2000, "back"), (0x100, "lb"), (0x200, "rb")):
                 if b & bit:
                     out.add(name)
             if g.sThumbLY > 20000: out.add("up")
@@ -187,6 +188,16 @@ class Gamepads:
             return self.edges.update(self.backend.held())
         except Exception:
             return []
+
+    def hold_off(self):
+        """Ignore what is held right now (a button just used to bind a control, for instance)."""
+        if self.backend:
+            try:
+                held = self.backend.held()
+            except Exception:
+                return
+            self.edges.prev = set(held)
+            self.edges.ignore = set(held)
 
     def close(self):
         if self.backend:

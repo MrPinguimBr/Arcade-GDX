@@ -94,6 +94,8 @@ class Builder(QMainWindow):
         row.addStretch(1); row.addWidget(self.b_play)
         lay.addLayout(row)
         self.setCentralWidget(w)
+        from .padnav import PadNavigator
+        self.nav = PadNavigator(self)
         self.resize(900, 620)
         self.proc = None
         self.refresh()

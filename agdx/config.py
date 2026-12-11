@@ -683,7 +683,9 @@ class MainWindow(QMainWindow):
         hdr = QLabel("<h2>🏁 Mario Kart Arcade GP DX</h2>"
                      "Clique em <b>＋</b> e aperte o botão / mova o eixo. Cada ação aceita vários controles "
                      "(⌨ teclado · 🎮 controle Xbox/PlayStation · 🕹 volante/joystick). "
-                     "As mudanças valem na hora, até com o jogo aberto.")
+                     "As mudanças valem na hora, até com o jogo aberto.<br>"
+                     "<small>No controle: direcional navega · A aperta / marca · B fecha listas · "
+                     "LB / RB trocam de aba · ◀ ▶ mexem nos controles deslizantes.</small>")
         hdr.setWordWrap(True); root.addWidget(hdr)
 
         body = QHBoxLayout(); root.addLayout(body, 1)
@@ -779,6 +781,9 @@ class MainWindow(QMainWindow):
         outer.addLayout(btns)
         self.setCentralWidget(central)
         self.resize(1180, 760)
+        from .padnav import PadNavigator
+        self.nav = PadNavigator(self, self.tabs,
+                                busy=lambda: isinstance(QApplication.activeModalWidget(), CaptureDialog))
 
         self.proc = QProcess(self)
         self.proc.setProcessChannelMode(QProcess.SeparateChannels)
@@ -935,6 +940,7 @@ class MainWindow(QMainWindow):
         self.status.setText("Iniciando o jogo… (o boot leva cerca de 1 minuto)")
 
     def closeEvent(self, e):
+        self.nav.stop()
         self.proc.kill(); self.proc.waitForFinished(1000)
         if not paths.WINDOWS and not game_running() and os.path.isdir(paths.PFX):
             plat.run_quiet(["wineserver", "-k"], env=paths.wine_env())
