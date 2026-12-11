@@ -9,7 +9,8 @@ import json, os, sys, time
 
 if os.name != "nt":
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")  # no X (XWayland) o "sempre no topo" funciona por cima do jogo
-from . import config as cfgmod                        # reaproveita os cartões e o tema do configurador
+from . import config as cfgmod
+from .i18n import tx                        # reaproveita os cartões e o tema do configurador
 from .gamepad import Gamepads
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFont, QKeyEvent
@@ -88,19 +89,19 @@ class CardPicker(Popup):
     def __init__(self):
         super().__init__("Banapass")
         lay = QVBoxLayout(self)
-        t = QLabel("💳 <b>Qual Banapass você quer usar?</b>")
+        t = QLabel("💳 <b>" + tx("Qual Banapass você quer usar?") + "</b>")
         t.setStyleSheet("font-size:24px;"); lay.addWidget(t)
-        lay.addWidget(QLabel("O jogo fica pausado enquanto você escolhe.\n"
-                             "Teclado: ↑↓ escolhe · Enter usa · Esc joga sem cartão   ·   "
-                             "Controle: direcional escolhe · A confirma · Start usa · B joga sem cartão"))
+        lay.addWidget(QLabel(tx("O jogo fica pausado enquanto você escolhe.\n"
+                                "Teclado: ↑↓ escolhe · Enter usa · Esc joga sem cartão   ·   "
+                                "Controle: direcional escolhe · A confirma · Start usa · B joga sem cartão")))
         self.list = QListWidget(); self.list.itemActivated.connect(lambda *_: self.use())
         lay.addWidget(self.list, 1)
         row = QHBoxLayout()
-        self.b_use = QPushButton("✔ Usar este cartão"); self.b_use.clicked.connect(self.use)
+        self.b_use = QPushButton("✔ " + tx("Usar este cartão")); self.b_use.clicked.connect(self.use)
         self.b_use.setStyleSheet("QPushButton{background:#1f6fd1;color:white;font-weight:700;}")
-        b_new = QPushButton("＋ Criar cartão novo"); b_new.clicked.connect(self.create)
-        b_del = QPushButton("🗑 Apagar"); b_del.clicked.connect(self.delete)
-        b_none = QPushButton("Jogar sem cartão"); b_none.clicked.connect(self.reject)
+        b_new = QPushButton("＋ " + tx("Criar cartão novo")); b_new.clicked.connect(self.create)
+        b_del = QPushButton("🗑 " + tx("Apagar")); b_del.clicked.connect(self.delete)
+        b_none = QPushButton(tx("Jogar sem cartão")); b_none.clicked.connect(self.reject)
         self.b_new = b_new
         self.buttons = [self.b_use, b_new, b_del, b_none]
         for b in self.buttons: row.addWidget(b)
@@ -119,9 +120,9 @@ class CardPicker(Popup):
             pass
         self.list.clear(); sel = 0
         for i, c in enumerate(self.cards):
-            pl = c.get("player_name") or "jogador novo"
-            prog = " · progresso salvo" if c.get("data", {}).get("player_save") else ""
-            it = QListWidgetItem(f"{'★ ' if c['access_code'] == active else ''}{c.get('name', 'Cartão')}  —  {pl}{prog}")
+            pl = c.get("player_name") or tx("jogador novo")
+            prog = " · " + tx("progresso salvo") if c.get("data", {}).get("player_save") else ""
+            it = QListWidgetItem(f"{'★ ' if c['access_code'] == active else ''}{c.get('name', tx('Cartão'))}  —  {pl}{prog}")
             self.list.addItem(it)
             if c["access_code"] == (keep or active): sel = i
         if self.cards: self.list.setCurrentRow(sel)
@@ -145,19 +146,19 @@ class CardPicker(Popup):
         self.use()
 
     def create(self, ask=True):
-        name, ok = f"Cartão {len(self.cards) + 1}", True
+        name, ok = tx("Cartão {n}", n=len(self.cards) + 1), True
         if ask:
-            name, ok = QInputDialog.getText(self, "Novo cartão", "Nome do cartão:", text=name)
+            name, ok = QInputDialog.getText(self, tx("Novo cartão"), tx("Nome do cartão:"), text=name)
         if not ok: return
-        c = {"name": name.strip() or "Cartão", "access_code": cfgmod.new_access_code({x["access_code"] for x in self.cards}),
+        c = {"name": name.strip() or tx("Cartão"), "access_code": cfgmod.new_access_code({x["access_code"] for x in self.cards}),
              "chip_id": cfgmod.new_chip_id(), "created": int(time.time())}
         cfgmod.write_card(c); self.reload(keep=c["access_code"])
 
     def delete(self):
         c = self.sel()
         if not c: return
-        if QMessageBox.question(self, "Apagar cartão", f"Apagar o cartão “{c.get('name')}” e o progresso dele?\n"
-                                "(vai para cards/lixeira)") != QMessageBox.Yes:
+        if QMessageBox.question(self, tx("Apagar cartão"), tx("Apagar o cartão “{name}” e o progresso dele?\n"
+                                                              "(vai para cards/lixeira)", name=c.get("name"))) != QMessageBox.Yes:
             return
         import shutil
         trash = os.path.join(cfgmod.CARDS, "lixeira"); os.makedirs(trash, exist_ok=True)
@@ -167,21 +168,21 @@ class CardPicker(Popup):
 
 class PauseBox(Popup):
     def __init__(self):
-        super().__init__("Pausa")
+        super().__init__(tx("Pausa"))
         lay = QVBoxLayout(self)
-        t = QLabel("⏸  <b>Jogo pausado</b>"); t.setStyleSheet("font-size:28px;"); t.setAlignment(Qt.AlignCenter)
+        t = QLabel("⏸  <b>" + tx("Jogo pausado") + "</b>"); t.setStyleSheet("font-size:28px;"); t.setAlignment(Qt.AlignCenter)
         lay.addWidget(t)
-        info = QLabel("Sair salva o progresso do Banapass antes de fechar o jogo.\n"
-                      "(uma corrida pela metade não conta: o jogo grava o progresso ao terminar cada corrida)")
+        info = QLabel(tx("Sair salva o progresso do Banapass antes de fechar o jogo.\n"
+                         "(uma corrida pela metade não conta: o jogo grava o progresso ao terminar cada corrida)"))
         info.setAlignment(Qt.AlignCenter); info.setWordWrap(True); lay.addWidget(info)
         row = QHBoxLayout()
-        b_go = QPushButton("▶  Continuar jogando"); b_go.clicked.connect(self.reject)
+        b_go = QPushButton("▶  " + tx("Continuar jogando")); b_go.clicked.connect(self.reject)
         b_go.setStyleSheet("QPushButton{background:#1f6fd1;color:white;font-weight:700;}")
-        b_quit = QPushButton("⏏  Salvar e sair"); b_quit.clicked.connect(self.quit)
+        b_quit = QPushButton("⏏  " + tx("Salvar e sair")); b_quit.clicked.connect(self.quit)
         b_quit.setStyleSheet("QPushButton{background:#e62828;color:white;font-weight:700;}")
         row.addWidget(b_go); row.addWidget(b_quit); lay.addLayout(row)
         self.buttons = [b_go, b_quit]
-        hint = QLabel("Controle: ◀ ▶ escolhe · A confirma · B continua"); hint.setAlignment(Qt.AlignCenter)
+        hint = QLabel(tx("Controle: ◀ ▶ escolhe · A confirma · B continua")); hint.setAlignment(Qt.AlignCenter)
         hint.setStyleSheet("color:#aaa"); lay.addWidget(hint)
         b_go.setDefault(True); b_go.setFocus()
         self.resize(620, 260)

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, QF
                                QWidget, QButtonGroup, QSizePolicy)
 
 from . import paths, plat
+from .i18n import tx
 
 HOME = os.path.expanduser("~")
 
@@ -105,30 +106,31 @@ def describe(b, joynames):
     kind, _, v = b.partition(":")
     ku = kind.upper()
     if ku == "KEY":
-        return "⌨  " + KEY_PT.get(v.upper(), v.upper())
+        return "⌨  " + tx(KEY_PT.get(v.upper(), v.upper()))
     if ku.startswith("PAD"):
         who = "🎮" + (ku[3:] if ku[3:] else "")
         vu = v.upper()
-        if vu in PAD_BTN_PT: return f"{who} {PAD_BTN_PT[vu]}"
+        if vu in PAD_BTN_PT: return f"{who} {tx(PAD_BTN_PT[vu])}"
         base = vu[:2]; suf = vu[2:]
-        name = PAD_AXIS_PT.get(base, vu)
+        name = tx(PAD_AXIS_PT.get(base, vu))
         if suf == "+": name += " (+)"
         elif suf == "-": name += " (−)"
-        elif suf == "!": name += " (invertido)"
+        elif suf == "!": name += tx(" (invertido)")
         return f"{who} {name}"
     if ku.startswith("JOY"):
         jid = ku[3:]
         who = f"🕹{jid}"
         vu = v.upper()
-        if vu.startswith("B"): return f"{who} botão {vu[1:]}"
-        if vu.startswith("POV_"): return f"{who} direcional {vu[4:].lower()}"
+        if vu.startswith("B"): return tx("{who} botão {n}", who=who, n=vu[1:])
+        if vu.startswith("POV_"): return tx("{who} direcional {d}", who=who, d=tx(vu[4:].lower()))
         if vu.startswith("A"):
             num = "".join(c for c in vu[1:] if c.isdigit()); suf = vu[1 + len(num):]
             ax = JOY_AXES[int(num) - 1] if num and 1 <= int(num) <= 6 else num
-            if suf.startswith("~"): return f"{who} eixo {ax} (pedal{' invertido' if suf.endswith('-') else ''})"
-            if suf == "+": return f"{who} eixo {ax} (+)"
-            if suf == "-": return f"{who} eixo {ax} (−)"
-            return f"{who} eixo {ax}{' (invertido)' if suf == '!' else ''}"
+            if suf.startswith("~"):
+                return tx("{who} eixo {ax} (pedal invertido)" if suf.endswith("-") else "{who} eixo {ax} (pedal)", who=who, ax=ax)
+            if suf == "+": return tx("{who} eixo {ax}", who=who, ax=ax) + " (+)"
+            if suf == "-": return tx("{who} eixo {ax}", who=who, ax=ax) + " (−)"
+            return tx("{who} eixo {ax}", who=who, ax=ax) + (tx(" (invertido)") if suf == "!" else "")
     return b
 
 
@@ -196,18 +198,18 @@ class CaptureDialog(QDialog):
     def __init__(self, parent, state, label, kind):
         super().__init__(parent)
         self.state, self.kind, self.result_binding = state, kind, None
-        self.setWindowTitle("Definir controle")
+        self.setWindowTitle(tx("Definir controle"))
         self.setModal(True)
         lay = QVBoxLayout(self)
         t = QLabel(f"<h2>{label}</h2>")
         lay.addWidget(t)
         if kind == "steer":
-            msg = "Gire o volante ou mova o analógico para a <b>DIREITA</b> até o fim."
+            msg = tx("Gire o volante ou mova o analógico para a <b>DIREITA</b> até o fim.")
         elif kind == "analog":
-            msg = "Aperte a tecla/botão, ou pise no pedal / aperte o gatilho <b>até o fim</b>."
+            msg = tx("Aperte a tecla/botão, ou pise no pedal / aperte o gatilho <b>até o fim</b>.")
         else:
-            msg = "Aperte a tecla ou o botão desejado."
-        self.info = QLabel(msg + "<br><small>Esc cancela.</small>")
+            msg = tx("Aperte a tecla ou o botão desejado.")
+        self.info = QLabel(msg + "<br><small>" + tx("Esc cancela.") + "</small>")
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
         self.bar = QProgressBar(); self.bar.setRange(0, 80); self.bar.setTextVisible(False)
@@ -230,7 +232,7 @@ class CaptureDialog(QDialog):
             self.result_binding = "KEY:" + n
             self.accept()
         else:
-            self.info.setText("Essa tecla não é suportada pelo jogo. Escolha outra.")
+            self.info.setText(tx("Essa tecla não é suportada pelo jogo. Escolha outra."))
 
     def tick(self):
         self.left -= 1; self.bar.setValue(self.left)
@@ -338,8 +340,8 @@ class BindingRow(QWidget):
         lay.addWidget(self.lamp)
         name = QLabel(label); name.setFixedWidth(170); f = name.font(); f.setBold(True); name.setFont(f)
         lay.addWidget(name)
-        add = QPushButton("＋"); add.setToolTip("Adicionar controle"); add.setFixedWidth(34); add.clicked.connect(self.capture)
-        clr = QPushButton("🗑"); clr.setToolTip("Remover todos"); clr.setFixedWidth(34); clr.clicked.connect(self.clear)
+        add = QPushButton("＋"); add.setToolTip(tx("Adicionar controle")); add.setFixedWidth(34); add.clicked.connect(self.capture)
+        clr = QPushButton("🗑"); clr.setToolTip(tx("Remover todos")); clr.setFixedWidth(34); clr.clicked.connect(self.clear)
         lay.addWidget(add); lay.addWidget(clr)
         self.chips = QHBoxLayout(); self.chips.setSpacing(6)
         cw = QWidget(); cw.setLayout(self.chips); cw.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -353,11 +355,11 @@ class BindingRow(QWidget):
             it = self.chips.takeAt(0)
             if it.widget(): it.widget().deleteLater()
         if not self.bindings:
-            l = QLabel("<i>(nenhum)</i>"); l.setStyleSheet("color:#888"); self.chips.addWidget(l)
+            l = QLabel("<i>(" + tx("nenhum") + ")</i>"); l.setStyleSheet("color:#888"); self.chips.addWidget(l)
         for b in self.bindings:
             chip = QToolButton()
             chip.setText(describe(b, {}) + "  ✕")
-            chip.setToolTip(f"{b}\nClique para remover")
+            chip.setToolTip(b + "\n" + tx("Clique para remover"))
             chip.setStyleSheet("QToolButton{background:#2f2f3a;border:1px solid #555;border-radius:10px;padding:3px 8px;}"
                                "QToolButton:hover{border-color:#e62828;}")
             chip.setFocusPolicy(Qt.NoFocus)
@@ -374,7 +376,7 @@ class BindingRow(QWidget):
 
     def capture(self):
         if not self.win.helper_ok and self.kind == "steer":
-            QMessageBox.warning(self, "Controles", "O leitor de controles ainda não iniciou. Aguarde alguns segundos.")
+            QMessageBox.warning(self, tx("Controles"), tx("O leitor de controles ainda não iniciou. Aguarde alguns segundos."))
             return
         d = CaptureDialog(self, self.win.state, self.label, self.kind)
         if d.exec() == QDialog.Accepted and d.result_binding:
@@ -440,10 +442,10 @@ class BanapassTab(QWidget):
         super().__init__()
         self.win = win
         root = QVBoxLayout(self)
-        info = QLabel("Cada cartão é um <b>arquivo</b> (pasta <code>recompdata/cards</code>) com o seu próprio "
-                      "jogador e progresso, guardados pelo servidor local que o <b>▶ Jogar</b> liga junto com o jogo "
-                      "(nada é enviado para a internet). Escolha o cartão ativo e, quando o jogo pedir o Banapass, "
-                      "aperte a tecla <b>Cartão</b> (padrão F3 / LB) ou o botão <b>Encostar cartão</b> aqui.")
+        info = QLabel(tx("Cada cartão é um <b>arquivo</b> (pasta <code>recompdata/cards</code>) com o seu próprio "
+                         "jogador e progresso, guardados pelo servidor local que o <b>▶ Jogar</b> liga junto com o jogo "
+                         "(nada é enviado para a internet). Escolha o cartão ativo e, quando o jogo pedir o Banapass, "
+                         "aperte a tecla <b>Cartão</b> (padrão F3 / LB) ou o botão <b>Encostar cartão</b> aqui."))
         info.setWordWrap(True); root.addWidget(info)
 
         body = QHBoxLayout(); root.addLayout(body, 1)
@@ -453,31 +455,31 @@ class BanapassTab(QWidget):
         left.addWidget(self.list, 1)
         row = QHBoxLayout()
         for text, fn in (("＋ Novo cartão", self.create), ("Renomear", self.rename), ("Excluir", self.delete)):
-            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+            b = QPushButton(tx(text)); b.clicked.connect(fn); row.addWidget(b)
         left.addLayout(row)
         row2 = QHBoxLayout()
         for text, fn in (("Importar…", self.import_card), ("Exportar…", self.export_card), ("Abrir pasta", self.open_dir)):
-            b = QPushButton(text); b.clicked.connect(fn); row2.addWidget(b)
+            b = QPushButton(tx(text)); b.clicked.connect(fn); row2.addWidget(b)
         left.addLayout(row2)
 
         right = QVBoxLayout(); body.addLayout(right, 4)
-        det = QGroupBox("Cartão selecionado"); dl = QGridLayout(det)
+        det = QGroupBox(tx("Cartão selecionado")); dl = QGridLayout(det)
         self.f = {}
         for i, (k, t) in enumerate((("name", "Nome do cartão"), ("player", "Jogador no jogo"), ("amid", "AMID"),
                                     ("access", "Código de acesso"), ("chip", "Chip ID"), ("created", "Criado em"),
                                     ("used", "Último uso"), ("save", "Progresso salvo"))):
-            dl.addWidget(QLabel(t + ":"), i, 0)
+            dl.addWidget(QLabel(tx(t) + ":"), i, 0)
             l = QLabel("—"); l.setTextInteractionFlags(Qt.TextSelectableByMouse); l.setWordWrap(True)
             dl.addWidget(l, i, 1); self.f[k] = l
         right.addWidget(det)
         act = QHBoxLayout()
-        self.b_use = QPushButton("✔ Usar este cartão"); self.b_use.clicked.connect(self.activate)
-        self.b_insert = QPushButton("💳 Encostar cartão no leitor"); self.b_insert.clicked.connect(self.insert)
+        self.b_use = QPushButton("✔ " + tx("Usar este cartão")); self.b_use.clicked.connect(self.activate)
+        self.b_insert = QPushButton("💳 " + tx("Encostar cartão no leitor")); self.b_insert.clicked.connect(self.insert)
         self.b_insert.setStyleSheet("QPushButton{background:#1f6fd1;color:white;font-weight:700;padding:6px 14px;border-radius:6px;}")
         act.addWidget(self.b_use); act.addWidget(self.b_insert)
         right.addLayout(act)
         self.active_l = QLabel(); self.active_l.setWordWrap(True); right.addWidget(self.active_l)
-        srv = QGroupBox("Servidor local (últimas mensagens)"); sl = QVBoxLayout(srv)
+        srv = QGroupBox(tx("Servidor local (últimas mensagens)")); sl = QVBoxLayout(srv)
         self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumBlockCount(400)
         self.log.setStyleSheet("font-family:monospace; font-size:11px;")
         sl.addWidget(self.log)
@@ -503,7 +505,7 @@ class BanapassTab(QWidget):
         self.cards = load_cards()
         if not self.cards:
             # primeiro uso: cria um cartão inicial já ativo
-            c = {"name": "Meu cartão", "access_code": new_access_code(set()), "chip_id": new_chip_id(),
+            c = {"name": tx("Meu cartão"), "access_code": new_access_code(set()), "chip_id": new_chip_id(),
                  "created": int(time.time())}
             write_card(c); self.cards = load_cards()
             self.set_active(self.cards[0], quiet=True)
@@ -512,8 +514,8 @@ class BanapassTab(QWidget):
         sel = 0
         for i, c in enumerate(self.cards):
             star = "★ " if c["access_code"] == act else "   "
-            pl = c.get("player_name") or "sem jogador ainda"
-            it = QListWidgetItem(f"{star}{c.get('name', 'Cartão')}  —  {pl}")
+            pl = c.get("player_name") or tx("sem jogador ainda")
+            it = QListWidgetItem(f"{star}{c.get('name', tx('Cartão'))}  —  {pl}")
             if c["access_code"] == act:
                 f = it.font(); f.setBold(True); it.setFont(f)
             self.list.addItem(it)
@@ -521,8 +523,8 @@ class BanapassTab(QWidget):
         self.list.blockSignals(False)
         self.list.setCurrentRow(sel); self.show_card(sel)
         a = next((c for c in self.cards if c["access_code"] == act), None)
-        self.active_l.setText(f"Cartão ativo: <b>{a.get('name')}</b> ({a['access_code']})" if a else
-                              "<span style='color:#e6a028'>Nenhum cartão ativo — escolha um e clique em “Usar este cartão”.</span>")
+        self.active_l.setText(tx("Cartão ativo: <b>{name}</b> ({code})", name=a.get("name"), code=a["access_code"]) if a else
+                              "<span style='color:#e6a028'>" + tx("Nenhum cartão ativo — escolha um e clique em “Usar este cartão”.") + "</span>")
 
     def sel(self):
         r = self.list.currentRow()
@@ -535,13 +537,13 @@ class BanapassTab(QWidget):
             return
         d = c.get("data", {})
         self.f["name"].setText(c.get("name", ""))
-        self.f["player"].setText(c.get("player_name") or "— (o jogo pede o nome na 1ª vez)")
+        self.f["player"].setText(c.get("player_name") or "— " + tx("(o jogo pede o nome na 1ª vez)"))
         self.f["amid"].setText(str(c.get("amid", "—")))
         self.f["access"].setText(" ".join(c["access_code"][i:i + 4] for i in range(0, len(c["access_code"]), 4)))
         self.f["chip"].setText(c.get("chip_id", ""))
         self.f["created"].setText(fmt_time(c.get("created")))
         self.f["used"].setText(fmt_time(c.get("last_used")))
-        self.f["save"].setText("sim (" + fmt_time(d.get("player_save_time")) + ")" if d.get("player_save") else "ainda não")
+        self.f["save"].setText(tx("sim") + " (" + fmt_time(d.get("player_save_time")) + ")" if d.get("player_save") else tx("ainda não"))
 
     def set_active(self, c, quiet=False):
         cfg = self.win.cfg
@@ -552,24 +554,24 @@ class BanapassTab(QWidget):
         self.win._card_dirty = True
         self.win.save()
         if not quiet:
-            self.win.status.setText(f"✔ Cartão ativo: {c.get('name')}")
+            self.win.status.setText("✔ " + tx("Cartão ativo: {name}", name=c.get("name")))
 
     # ---------------------------------------------------------------- ações
     def create(self):
-        name, ok = QInputDialog.getText(self, "Novo cartão Banapass", "Nome do cartão (só para você identificar):",
-                                        text=f"Cartão {len(self.cards) + 1}")
+        name, ok = QInputDialog.getText(self, tx("Novo cartão Banapass"), tx("Nome do cartão (só para você identificar):"),
+                                        text=tx("Cartão {n}", n=len(self.cards) + 1))
         if not ok: return
-        c = {"name": name.strip() or "Cartão", "access_code": new_access_code({x["access_code"] for x in self.cards}),
+        c = {"name": name.strip() or tx("Cartão"), "access_code": new_access_code({x["access_code"] for x in self.cards}),
              "chip_id": new_chip_id(), "created": int(time.time())}
         write_card(c)
-        if QMessageBox.question(self, "Novo cartão", "Usar este cartão agora?") == QMessageBox.Yes:
+        if QMessageBox.question(self, tx("Novo cartão"), tx("Usar este cartão agora?")) == QMessageBox.Yes:
             self.set_active(c)
         self.reload(keep=c["access_code"])
 
     def rename(self):
         c = self.sel()
         if not c: return
-        name, ok = QInputDialog.getText(self, "Renomear", "Novo nome do cartão:", text=c.get("name", ""))
+        name, ok = QInputDialog.getText(self, tx("Renomear"), tx("Novo nome do cartão:"), text=c.get("name", ""))
         if ok and name.strip():
             fresh = next((x for x in load_cards() if x["access_code"] == c["access_code"]), c)
             fresh["name"] = name.strip(); write_card(fresh)
@@ -579,9 +581,10 @@ class BanapassTab(QWidget):
     def delete(self):
         c = self.sel()
         if not c: return
-        if QMessageBox.question(self, "Excluir cartão",
-                                f"Excluir o cartão “{c.get('name')}” e o progresso do jogador "
-                                f"{c.get('player_name') or ''}?\n\nO arquivo vai para cards/lixeira (dá para recuperar).") != QMessageBox.Yes:
+        if QMessageBox.question(self, tx("Excluir cartão"),
+                                tx("Excluir o cartão “{name}” e o progresso do jogador {player}?\n\n"
+                                   "O arquivo vai para cards/lixeira (dá para recuperar).",
+                                   name=c.get("name"), player=c.get("player_name") or "")) != QMessageBox.Yes:
             return
         trash = os.path.join(CARDS, "lixeira"); os.makedirs(trash, exist_ok=True)
         shutil.move(c["_file"], os.path.join(trash, f"{int(time.time())}-{os.path.basename(c['_file'])}"))
@@ -606,30 +609,30 @@ class BanapassTab(QWidget):
         cfg.set("Card", "InsertRequest", str(cur + 1))
         self.win._card_dirty = True
         self.win.save()
-        self.win.status.setText("💳 Cartão encostado — vale na próxima vez que o jogo pedir o Banapass.")
+        self.win.status.setText("💳 " + tx("Cartão encostado — vale na próxima vez que o jogo pedir o Banapass."))
 
     def export_card(self):
         c = self.sel()
         if not c: return
-        path, _ = QFileDialog.getSaveFileName(self, "Exportar cartão", os.path.join(HOME, f"{c.get('name', 'cartao')}.banapass.json"),
-                                              "Cartão Banapass (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, tx("Exportar cartão"), os.path.join(HOME, f"{c.get('name', 'cartao')}.banapass.json"),
+                                              tx("Cartão Banapass") + " (*.json)")
         if path:
             src = dict(c); src.pop("_file", None)
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(src, f, ensure_ascii=False, indent=1)
-            self.win.status.setText(f"✔ Cartão exportado para {path}")
+            self.win.status.setText("✔ " + tx("Cartão exportado para {path}", path=path))
 
     def import_card(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Importar cartão", HOME, "Cartão Banapass (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, tx("Importar cartão"), HOME, tx("Cartão Banapass") + " (*.json)")
         if not path: return
         try:
             with open(path, encoding="utf-8") as f:
                 c = json.load(f)
             assert c.get("access_code", "").isdigit() and len(c["access_code"]) == 20
         except Exception:
-            QMessageBox.warning(self, "Importar", "Esse arquivo não é um cartão Banapass exportado por aqui."); return
+            QMessageBox.warning(self, tx("Importar"), tx("Esse arquivo não é um cartão Banapass exportado por aqui.")); return
         if any(x["access_code"] == c["access_code"] for x in self.cards):
-            if QMessageBox.question(self, "Importar", "Já existe um cartão com esse código. Substituir pelo arquivo importado?") != QMessageBox.Yes:
+            if QMessageBox.question(self, tx("Importar"), tx("Já existe um cartão com esse código. Substituir pelo arquivo importado?")) != QMessageBox.Yes:
                 return
         c.pop("_file", None); write_card(c); self.reload(keep=c["access_code"])
 
@@ -668,7 +671,7 @@ class BanapassTab(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Mario Kart Arcade GP DX — Controles, idioma e Banapass")
+        self.setWindowTitle("Mario Kart Arcade GP DX — " + tx("Controles, idioma e Banapass"))
         self.state = InputState()
         self.helper_ok = False
         self.dirty = False
@@ -679,13 +682,13 @@ class MainWindow(QMainWindow):
         central = QWidget(); outer = QVBoxLayout(central)
         self.tabs = QTabWidget(); outer.addWidget(self.tabs, 1)
         page = QWidget(); root = QVBoxLayout(page)
-        self.tabs.addTab(page, "🎮 Controles e idioma")
-        hdr = QLabel("<h2>🏁 Mario Kart Arcade GP DX</h2>"
-                     "Clique em <b>＋</b> e aperte o botão / mova o eixo. Cada ação aceita vários controles "
-                     "(⌨ teclado · 🎮 controle Xbox/PlayStation · 🕹 volante/joystick). "
-                     "As mudanças valem na hora, até com o jogo aberto.<br>"
-                     "<small>No controle: direcional navega · A aperta / marca · B fecha listas · "
-                     "LB / RB trocam de aba · ◀ ▶ mexem nos controles deslizantes.</small>")
+        self.tabs.addTab(page, "🎮 " + tx("Controles e idioma"))
+        hdr = QLabel("<h2>🏁 Mario Kart Arcade GP DX</h2>" +
+                     tx("Clique em <b>＋</b> e aperte o botão / mova o eixo. Cada ação aceita vários controles "
+                        "(⌨ teclado · 🎮 controle Xbox/PlayStation · 🕹 volante/joystick). "
+                        "As mudanças valem na hora, até com o jogo aberto.") + "<br><small>" +
+                     tx("No controle: direcional navega · A aperta / marca · B fecha listas · "
+                        "LB / RB trocam de aba · ◀ ▶ mexem nos controles deslizantes.") + "</small>")
         hdr.setWordWrap(True); root.addWidget(hdr)
 
         body = QHBoxLayout(); root.addLayout(body, 1)
@@ -694,9 +697,9 @@ class MainWindow(QMainWindow):
         inner = QWidget(); il = QVBoxLayout(inner)
         self.rows = {}
         for group, acts in ACTIONS:
-            gb = QGroupBox(group); gl = QVBoxLayout(gb)
+            gb = QGroupBox(tx(group)); gl = QVBoxLayout(gb)
             for key, label, kind in acts:
-                r = BindingRow(self, key, label, kind)
+                r = BindingRow(self, key, tx(label), kind)
                 r.set_bindings(parse_list(self.cfg.get("Bindings", key, fallback=DEFAULTS[key])))
                 r.changed.connect(self.on_changed)
                 gl.addWidget(r); self.rows[key] = r
@@ -707,37 +710,37 @@ class MainWindow(QMainWindow):
 
         # coluna direita: teste ao vivo, opções, idioma
         side = QVBoxLayout(); body.addLayout(side, 3)
-        live = QGroupBox("Teste ao vivo (como o jogo vai ler)"); lv = QVBoxLayout(live); ll = QGridLayout(); lv.addLayout(ll)
+        live = QGroupBox(tx("Teste ao vivo (como o jogo vai ler)")); lv = QVBoxLayout(live); ll = QGridLayout(); lv.addLayout(ll)
         self.m_steer = Meter(True); self.m_gas = Meter(); self.m_brake = Meter()
-        ll.addWidget(QLabel("Volante"), 0, 0); ll.addWidget(self.m_steer, 0, 1)
-        ll.addWidget(QLabel("Acelerar"), 1, 0); ll.addWidget(self.m_gas, 1, 1)
-        ll.addWidget(QLabel("Frear"), 2, 0); ll.addWidget(self.m_brake, 2, 1)
+        ll.addWidget(QLabel(tx("Volante")), 0, 0); ll.addWidget(self.m_steer, 0, 1)
+        ll.addWidget(QLabel(tx("Acelerar")), 1, 0); ll.addWidget(self.m_gas, 1, 1)
+        ll.addWidget(QLabel(tx("Frear")), 2, 0); ll.addWidget(self.m_brake, 2, 1)
         lamps = QHBoxLayout()
-        self.lamps = {k: Lamp(t) for k, t in [("Item", "Item"), ("Coin", "Ficha"), ("Start", "Start"), ("Card", "Cartão")]}
+        self.lamps = {k: Lamp(tx(t)) for k, t in [("Item", "Item"), ("Coin", "Ficha"), ("Start", "Start"), ("Card", "Cartão")]}
         for l in self.lamps.values(): lamps.addWidget(l)
         ll.addLayout(lamps, 3, 0, 1, 2)
-        self.devices = QLabel("Procurando controles…"); self.devices.setWordWrap(True)
+        self.devices = QLabel(tx("Procurando controles…")); self.devices.setWordWrap(True)
         self.devices.setStyleSheet("color:#aaa")
         lv.addWidget(self.devices)
         side.addWidget(live)
 
-        opt = QGroupBox("Ajustes"); ol = QGridLayout(opt)
+        opt = QGroupBox(tx("Ajustes")); ol = QGridLayout(opt)
         self.dead = QSlider(Qt.Horizontal); self.dead.setRange(0, 40)
         self.dead.setValue(self.cfg.getint("Analog", "DeadzonePercent", fallback=12))
         self.dead_l = QLabel(); self.dead.valueChanged.connect(self.on_opt)
-        ol.addWidget(QLabel("Zona morta dos eixos"), 0, 0); ol.addWidget(self.dead, 0, 1); ol.addWidget(self.dead_l, 0, 2)
+        ol.addWidget(QLabel(tx("Zona morta dos eixos")), 0, 0); ol.addWidget(self.dead, 0, 1); ol.addWidget(self.dead_l, 0, 2)
         self.speed = QSlider(Qt.Horizontal); self.speed.setRange(1, 20)
         self.speed.setValue(self.cfg.getint("Analog", "KeyboardSteerSpeed", fallback=6))
         self.speed_l = QLabel(); self.speed.valueChanged.connect(self.on_opt)
-        ol.addWidget(QLabel("Velocidade do volante\nno teclado/botões"), 1, 0); ol.addWidget(self.speed, 1, 1); ol.addWidget(self.speed_l, 1, 2)
-        self.focus = QCheckBox("Ler o teclado só com a janela do jogo em foco")
+        ol.addWidget(QLabel(tx("Velocidade do volante\nno teclado/botões")), 1, 0); ol.addWidget(self.speed, 1, 1); ol.addWidget(self.speed_l, 1, 2)
+        self.focus = QCheckBox(tx("Ler o teclado só com a janela do jogo em foco"))
         self.focus.setChecked(self.cfg.getint("General", "InputOnlyWhenFocused", fallback=1) == 1)
         self.focus.toggled.connect(self.on_opt)
         ol.addWidget(self.focus, 2, 0, 1, 3)
         self.on_opt(init=True)
         side.addWidget(opt)
 
-        og = QGroupBox("Opções do jogo"); oo = QVBoxLayout(og)
+        og = QGroupBox(tx("Opções do jogo")); oo = QVBoxLayout(og)
         self.opts = {}
         for key, text, default, tip in (
                 ("PromoItems", "Itens de código promocional (QR) liberados", 1,
@@ -754,18 +757,18 @@ class MainWindow(QMainWindow):
                 ("Gamescope", "Tela cheia estável (gamescope) — Alt+Tab sem bagunçar a tela", 1,
                  "Roda o jogo dentro do gamescope, que estica a imagem para a sua tela. "
                  "Sem isso, o Wine troca a resolução e ao voltar do Alt+Tab a imagem fica no canto")):
-            cb = QCheckBox(text); cb.setToolTip(tip)
+            cb = QCheckBox(tx(text)); cb.setToolTip(tx(tip))
             cb.setChecked(self.cfg.getint("Options", key, fallback=default) == 1)
             cb.toggled.connect(self.on_opt)
             oo.addWidget(cb); self.opts[key] = cb
         side.addWidget(og)
 
-        lang = QGroupBox("Idioma do jogo"); lg = QVBoxLayout(lang)
-        self.rb_en = QRadioButton("Inglês (EUA) — tradução de fãs MKDX-English-Mod")
-        self.rb_jp = QRadioButton("Japonês (original)")
+        lang = QGroupBox(tx("Idioma do jogo")); lg = QVBoxLayout(lang)
+        self.rb_en = QRadioButton(tx("Inglês (EUA) — tradução de fãs MKDX-English-Mod"))
+        self.rb_jp = QRadioButton(tx("Japonês (original)"))
         self.lang_group = QButtonGroup(self); self.lang_group.addButton(self.rb_en); self.lang_group.addButton(self.rb_jp)
         lg.addWidget(self.rb_en); lg.addWidget(self.rb_jp)
-        self.lang_btn = QPushButton("Aplicar idioma"); self.lang_btn.clicked.connect(self.apply_lang)
+        self.lang_btn = QPushButton(tx("Aplicar idioma")); self.lang_btn.clicked.connect(self.apply_lang)
         lg.addWidget(self.lang_btn)
         self.lang_log = QLabel(""); self.lang_log.setWordWrap(True); self.lang_log.setStyleSheet("color:#aaa")
         lg.addWidget(self.lang_log)
@@ -777,9 +780,9 @@ class MainWindow(QMainWindow):
         self.status = QLabel(""); btns.addWidget(self.status, 1)
         self.banapass = BanapassTab(self)
         self.tabs.addTab(self.banapass, "💳 Banapass")
-        b_def = QPushButton("Restaurar padrão"); b_def.clicked.connect(self.defaults)
-        self.b_save = QPushButton("Salvar"); self.b_save.clicked.connect(self.save)
-        b_play = QPushButton("▶  Jogar"); b_play.clicked.connect(self.play)
+        b_def = QPushButton(tx("Restaurar padrão")); b_def.clicked.connect(self.defaults)
+        self.b_save = QPushButton(tx("Salvar")); self.b_save.clicked.connect(self.save)
+        b_play = QPushButton("▶  " + tx("Jogar")); b_play.clicked.connect(self.play)
         b_play.setStyleSheet("QPushButton{background:#e62828;color:white;font-weight:700;padding:6px 18px;border-radius:6px;}")
         for b in (b_def, self.b_save, b_play): btns.addWidget(b)
         outer.addLayout(btns)
@@ -839,7 +842,7 @@ class MainWindow(QMainWindow):
         os.replace(tmp, INI)
         self._ini_mtime = os.path.getmtime(INI)
         self.dirty = False
-        self.status.setText("✔ Salvo — o jogo já está usando os novos controles.")
+        self.status.setText("✔ " + tx("Salvo — o jogo já está usando os novos controles."))
 
     def on_changed(self):
         self.save()
@@ -850,7 +853,7 @@ class MainWindow(QMainWindow):
         if not init: self.save()
 
     def defaults(self):
-        if QMessageBox.question(self, "Restaurar padrão", "Voltar todos os controles ao padrão?") != QMessageBox.Yes:
+        if QMessageBox.question(self, tx("Restaurar padrão"), tx("Voltar todos os controles ao padrão?")) != QMessageBox.Yes:
             return
         for key, r in self.rows.items(): r.set_bindings(parse_list(DEFAULTS[key]))
         self.dead.setValue(12); self.speed.setValue(6); self.focus.setChecked(True)
@@ -905,27 +908,28 @@ class MainWindow(QMainWindow):
         self.m_gas.set(vals["Gas"]); self.m_brake.set(vals["Brake"])
         for k, l in self.lamps.items(): l.set(vals[k] > 0.5)
         if self.helper_ok:
-            parts = [f"🎮 Controle {i + 1} (XInput)" for i in sorted(self.state.pads)]
-            parts += [f"🕹 Joystick {i}: {j['name']} — {j['na']} eixos, {j['nb']} botões" for i, j in sorted(self.state.joys.items())]
-            self.devices.setText("Conectados: " + (" · ".join(parts) if parts else "nenhum controle (só teclado)"))
+            parts = ["🎮 " + tx("Controle {n} (XInput)", n=i + 1) for i in sorted(self.state.pads)]
+            parts += ["🕹 " + tx("Joystick {i}: {name} — {na} eixos, {nb} botões", i=i, name=j["name"], na=j["na"], nb=j["nb"])
+                      for i, j in sorted(self.state.joys.items())]
+            self.devices.setText(tx("Conectados:") + " " + (" · ".join(parts) if parts else tx("nenhum controle (só teclado)")))
 
     # -------------------------------------------------- idioma
     def refresh_lang(self):
         en = os.path.exists(os.path.join(BACKUP, "manifest.json"))
         (self.rb_en if en else self.rb_jp).setChecked(True)
-        self.lang_log.setText("Atual: " + ("inglês (EUA)" if en else "japonês"))
+        self.lang_log.setText(tx("Atual:") + " " + (tx("inglês (EUA)") if en else tx("japonês")))
 
     def apply_lang(self):
         en_now = os.path.exists(os.path.join(BACKUP, "manifest.json"))
         want_en = self.rb_en.isChecked()
         if want_en == en_now:
-            self.lang_log.setText("O jogo já está nesse idioma."); return
+            self.lang_log.setText(tx("O jogo já está nesse idioma.")); return
         if want_en and not os.path.isdir(MOD):
-            QMessageBox.warning(self, "Idioma", f"Os arquivos da tradução não foram encontrados em:\n{MOD}"); return
+            QMessageBox.warning(self, tx("Idioma"), tx("Os arquivos da tradução não foram encontrados em:") + "\n" + MOD); return
         args = paths.self_cmd("english", "apply" if want_en else "revert", "--game", GAME, "--backup", BACKUP)
         if want_en: args += ["--mod", MOD]
         self.lang_btn.setEnabled(False)
-        self.lang_log.setText("Aplicando… (feche o jogo antes; leva cerca de 1 minuto)")
+        self.lang_log.setText(tx("Aplicando… (feche o jogo antes; leva cerca de 1 minuto)"))
         self.lp = QProcess(self)
         self.lp.setProcessChannelMode(QProcess.MergedChannels)
         self.lp.readyReadStandardOutput.connect(lambda: self.lang_log.setText(
@@ -941,7 +945,7 @@ class MainWindow(QMainWindow):
         cmd = paths.self_cmd("--play")
         subprocess.Popen(cmd, env=paths.child_env(), creationflags=plat.NO_WINDOW,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.status.setText("Iniciando o jogo… (o boot leva cerca de 1 minuto)")
+        self.status.setText(tx("Iniciando o jogo… (o boot leva cerca de 1 minuto)"))
 
     def closeEvent(self, e):
         self.nav.stop()
@@ -958,8 +962,8 @@ def main(argv=None):
     app = QApplication.instance() or QApplication(sys.argv)
     apply_theme(app)
     if not os.path.exists(INI):
-        QMessageBox.critical(None, paths.APP, "O jogo ainda não foi preparado.\n"
-                             "Abra o Arcade GDX, escolha a pasta do seu jogo e clique em Build.")
+        QMessageBox.critical(None, paths.APP, tx("O jogo ainda não foi preparado.\n"
+                                                 "Abra o Arcade GDX, escolha a pasta do seu jogo e clique em Build."))
         return 1
     w = MainWindow(); w.show()
     return app.exec()

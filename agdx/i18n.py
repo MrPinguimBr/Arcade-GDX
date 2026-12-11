@@ -1,0 +1,240 @@
+"""Language of the windows (Controls & Banapass, card picker, pause): Portuguese when the system is in
+Portuguese, English otherwise. ARCADEGDX_LANG=pt or en picks one by hand.
+
+The source strings are the Portuguese ones; EN has their English text (same {placeholders})."""
+import locale, os
+
+
+def portuguese():
+    forced = os.environ.get("ARCADEGDX_LANG", "").lower()
+    if forced:
+        return forced.startswith("pt")
+    try:
+        lang = (locale.getlocale()[0] or "").lower()
+    except Exception:
+        lang = ""
+    if not lang:
+        lang = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "").lower()
+    if not lang and os.name == "nt":
+        try:
+            import ctypes
+            lang = "pt" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x16 else "en"
+        except Exception:
+            pass
+    return lang.startswith("pt") or lang.startswith("portuguese")
+
+
+_PT = None
+
+
+def tx(pt, **kw):
+    global _PT
+    if _PT is None:
+        _PT = portuguese()
+    s = pt if _PT else EN.get(pt, pt)
+    return s.format(**kw) if kw else s
+
+
+EN = {
+    # actions and groups (config.ACTIONS)
+    "Pilotagem": "Driving",
+    "Volante (eixo analógico)": "Steering (analog axis)",
+    "Virar à esquerda": "Steer left",
+    "Virar à direita": "Steer right",
+    "Acelerar": "Gas",
+    "Frear": "Brake",
+    "Item / Confirmar": "Item / Confirm",
+    "Fliperama": "Arcade",
+    "Inserir ficha": "Insert coin",
+    "Cartão Banapass": "Banapass card",
+    "Menu de teste (operador)": "Test menu (operator)",
+    "Serviço (operador)": "Service (operator)",
+    "Botões extras": "Extra buttons",
+    "Cima": "Up", "Baixo": "Down", "Esquerda": "Left", "Direita": "Right",
+    "Botão 1": "Button 1", "Botão 2": "Button 2", "Botão 3": "Button 3",
+    # binding names (config.describe)
+    "clique analógico esq.": "left stick click",
+    "clique analógico dir.": "right stick click",
+    "analógico esq. ↔": "left stick ↔",
+    "analógico esq. ↕": "left stick ↕",
+    "analógico dir. ↔": "right stick ↔",
+    "analógico dir. ↕": "right stick ↕",
+    "gatilho LT": "LT trigger",
+    "gatilho RT": "RT trigger",
+    "Espaço": "Space",
+    " (invertido)": " (inverted)",
+    "{who} botão {n}": "{who} button {n}",
+    "{who} direcional {d}": "{who} hat {d}",
+    "up": "up", "down": "down", "left": "left", "right": "right",
+    "{who} eixo {ax}": "{who} axis {ax}",
+    "{who} eixo {ax} (pedal)": "{who} axis {ax} (pedal)",
+    "{who} eixo {ax} (pedal invertido)": "{who} axis {ax} (inverted pedal)",
+    # capture dialog and binding rows
+    "Definir controle": "Set control",
+    "Gire o volante ou mova o analógico para a <b>DIREITA</b> até o fim.":
+        "Turn the wheel or move the stick all the way to the <b>RIGHT</b>.",
+    "Aperte a tecla/botão, ou pise no pedal / aperte o gatilho <b>até o fim</b>.":
+        "Press the key/button, or push the pedal / pull the trigger <b>all the way</b>.",
+    "Aperte a tecla ou o botão desejado.": "Press the key or button you want.",
+    "Esc cancela.": "Esc cancels.",
+    "Essa tecla não é suportada pelo jogo. Escolha outra.": "The game doesn't support that key. Pick another one.",
+    "Adicionar controle": "Add a control",
+    "Remover todos": "Remove all",
+    "nenhum": "none",
+    "Clique para remover": "Click to remove",
+    "Controles": "Controls",
+    "O leitor de controles ainda não iniciou. Aguarde alguns segundos.":
+        "The controller reader hasn't started yet. Wait a few seconds.",
+    # Banapass tab
+    "Cada cartão é um <b>arquivo</b> (pasta <code>recompdata/cards</code>) com o seu próprio "
+    "jogador e progresso, guardados pelo servidor local que o <b>▶ Jogar</b> liga junto com o jogo "
+    "(nada é enviado para a internet). Escolha o cartão ativo e, quando o jogo pedir o Banapass, "
+    "aperte a tecla <b>Cartão</b> (padrão F3 / LB) ou o botão <b>Encostar cartão</b> aqui.":
+        "Each card is a <b>file</b> (folder <code>recompdata/cards</code>) with its own player and progress, "
+        "kept by the local server that <b>▶ Play</b> starts with the game (nothing is sent to the internet). "
+        "Pick the active card and, when the game asks for the Banapass, press the <b>Card</b> key "
+        "(F3 / LB by default) or the <b>Tap card</b> button here.",
+    "＋ Novo cartão": "＋ New card",
+    "Renomear": "Rename",
+    "Excluir": "Delete",
+    "Importar…": "Import…",
+    "Exportar…": "Export…",
+    "Abrir pasta": "Open folder",
+    "Cartão selecionado": "Selected card",
+    "Nome do cartão": "Card name",
+    "Jogador no jogo": "Player in the game",
+    "AMID": "AMID",
+    "Código de acesso": "Access code",
+    "Chip ID": "Chip ID",
+    "Criado em": "Created",
+    "Último uso": "Last used",
+    "Progresso salvo": "Saved progress",
+    "Usar este cartão": "Use this card",
+    "Encostar cartão no leitor": "Tap card on the reader",
+    "Servidor local (últimas mensagens)": "Local server (latest messages)",
+    "Meu cartão": "My card",
+    "sem jogador ainda": "no player yet",
+    "Cartão": "Card",
+    "Cartão ativo: <b>{name}</b> ({code})": "Active card: <b>{name}</b> ({code})",
+    "Nenhum cartão ativo — escolha um e clique em “Usar este cartão”.":
+        "No active card. Pick one and click “Use this card”.",
+    "(o jogo pede o nome na 1ª vez)": "(the game asks for the name the first time)",
+    "sim": "yes",
+    "ainda não": "not yet",
+    "Cartão ativo: {name}": "Active card: {name}",
+    "Novo cartão Banapass": "New Banapass card",
+    "Nome do cartão (só para você identificar):": "Card name (only for you to tell them apart):",
+    "Cartão {n}": "Card {n}",
+    "Novo cartão": "New card",
+    "Usar este cartão agora?": "Use this card now?",
+    "Novo nome do cartão:": "New card name:",
+    "Excluir cartão": "Delete card",
+    "Excluir o cartão “{name}” e o progresso do jogador {player}?\n\n"
+    "O arquivo vai para cards/lixeira (dá para recuperar).":
+        "Delete the card “{name}” and the progress of player {player}?\n\n"
+        "The file goes to cards/lixeira (it can be brought back).",
+    "Cartão encostado — vale na próxima vez que o jogo pedir o Banapass.":
+        "Card tapped. It counts the next time the game asks for the Banapass.",
+    "Exportar cartão": "Export card",
+    "Cartão exportado para {path}": "Card exported to {path}",
+    "Importar cartão": "Import card",
+    "Importar": "Import",
+    "Esse arquivo não é um cartão Banapass exportado por aqui.": "That file isn't a Banapass card exported from here.",
+    "Já existe um cartão com esse código. Substituir pelo arquivo importado?":
+        "A card with that code already exists. Replace it with the imported file?",
+    # main window
+    "Controles, idioma e Banapass": "Controls, language and Banapass",
+    "Controles e idioma": "Controls and language",
+    "Clique em <b>＋</b> e aperte o botão / mova o eixo. Cada ação aceita vários controles "
+    "(⌨ teclado · 🎮 controle Xbox/PlayStation · 🕹 volante/joystick). "
+    "As mudanças valem na hora, até com o jogo aberto.":
+        "Click <b>＋</b> and press the button / move the axis. Each action takes several controls "
+        "(⌨ keyboard · 🎮 Xbox/PlayStation controller · 🕹 wheel/joystick). "
+        "Changes apply right away, even with the game open.",
+    "No controle: direcional navega · A aperta / marca · B fecha listas · "
+    "LB / RB trocam de aba · ◀ ▶ mexem nos controles deslizantes.":
+        "On a controller: D-pad moves · A presses / ticks · B closes lists · "
+        "LB / RB switch tabs · ◀ ▶ move the sliders.",
+    "Teste ao vivo (como o jogo vai ler)": "Live test (what the game will read)",
+    "Volante": "Steering",
+    "Item": "Item",
+    "Ficha": "Coin",
+    "Start": "Start",
+    "Procurando controles…": "Looking for controllers…",
+    "Ajustes": "Settings",
+    "Zona morta dos eixos": "Axis dead zone",
+    "Velocidade do volante\nno teclado/botões": "Steering speed\nwith keys/buttons",
+    "Ler o teclado só com a janela do jogo em foco": "Read the keyboard only while the game window is focused",
+    "Opções do jogo": "Game options",
+    "Itens de código promocional (QR) liberados": "QR promo items unlocked",
+    "Personagens e karts que no fliperama vinham por QR code ficam disponíveis no seu Banapass":
+        "Characters and karts that arcades gave out with QR codes are unlocked on your Banapass",
+    "Narrador nas corridas": "Race narrator",
+    "Voz do locutor comentando a corrida": "The announcer's voice commenting the race",
+    "Boot rápido (carregamento do gabinete mais curto)": "Fast boot (shorter cabinet loading)",
+    "Carrega as texturas em várias threads e, só durante o carregamento, desenha sem esperar o vsync":
+        "Loads the textures on several threads and, only while loading, draws without waiting for vsync",
+    "Pular a tela de aviso (NOTICE)": "Skip the NOTICE screen",
+    "Pula o aviso de uso exclusivo no Japão que aparece depois do carregamento":
+        "Skips the Japan-only notice shown after loading",
+    "Perguntar qual Banapass usar quando o jogo pedir o cartão": "Ask which Banapass to use when the game asks for the card",
+    "Abre uma janela (com o jogo pausado) para escolher, criar ou apagar cartões":
+        "Opens a window (with the game paused) to pick, create or delete cards",
+    "Pausar com Start + Select (continuar ou sair)": "Pause with Start + Select (keep playing or quit)",
+    "Teclado: Enter + 5 · Controle: Start + Back/Select. Ao sair, o progresso do Banapass é salvo":
+        "Keyboard: Enter + 5 · Controller: Start + Back/Select. Quitting saves the Banapass progress",
+    "Tela cheia estável (gamescope) — Alt+Tab sem bagunçar a tela": "Steady full screen (gamescope): Alt+Tab keeps the picture",
+    "Roda o jogo dentro do gamescope, que estica a imagem para a sua tela. "
+    "Sem isso, o Wine troca a resolução e ao voltar do Alt+Tab a imagem fica no canto":
+        "Runs the game inside gamescope, which stretches the picture to your screen. "
+        "Without it, Wine changes the resolution and after Alt+Tab the picture stays in a corner",
+    "Idioma do jogo": "Game language",
+    "Inglês (EUA) — tradução de fãs MKDX-English-Mod": "English (US): MKDX-English-Mod fan translation",
+    "Japonês (original)": "Japanese (original)",
+    "Aplicar idioma": "Apply language",
+    "Restaurar padrão": "Restore defaults",
+    "Salvar": "Save",
+    "Jogar": "Play",
+    "Salvo — o jogo já está usando os novos controles.": "Saved. The game is already using the new controls.",
+    "Voltar todos os controles ao padrão?": "Put every control back to the default?",
+    "Controle {n} (XInput)": "Controller {n} (XInput)",
+    "Joystick {i}: {name} — {na} eixos, {nb} botões": "Joystick {i}: {name}, {na} axes, {nb} buttons",
+    "Conectados:": "Connected:",
+    "nenhum controle (só teclado)": "no controller (keyboard only)",
+    "Atual:": "Now:",
+    "inglês (EUA)": "English (US)",
+    "japonês": "Japanese",
+    "O jogo já está nesse idioma.": "The game is already in that language.",
+    "Idioma": "Language",
+    "Os arquivos da tradução não foram encontrados em:": "The translation files weren't found in:",
+    "Aplicando… (feche o jogo antes; leva cerca de 1 minuto)": "Applying… (close the game first; it takes about a minute)",
+    "Iniciando o jogo… (o boot leva cerca de 1 minuto)": "Starting the game… (the boot takes about a minute)",
+    "O jogo ainda não foi preparado.\nAbra o Arcade GDX, escolha a pasta do seu jogo e clique em Build.":
+        "The game isn't built yet.\nOpen Arcade GDX, pick your game folder and click Build.",
+    # card picker and pause (popup.py)
+    "Qual Banapass você quer usar?": "Which Banapass do you want to use?",
+    "O jogo fica pausado enquanto você escolhe.\n"
+    "Teclado: ↑↓ escolhe · Enter usa · Esc joga sem cartão   ·   "
+    "Controle: direcional escolhe · A confirma · Start usa · B joga sem cartão":
+        "The game stays paused while you pick.\n"
+        "Keyboard: ↑↓ pick · Enter use · Esc play without a card   ·   "
+        "Controller: D-pad pick · A confirm · Start use · B play without a card",
+    "Criar cartão novo": "Create a new card",
+    "Apagar": "Delete",
+    "Jogar sem cartão": "Play without a card",
+    "jogador novo": "new player",
+    "progresso salvo": "progress saved",
+    "Nome do cartão:": "Card name:",
+    "Apagar cartão": "Delete card",
+    "Apagar o cartão “{name}” e o progresso dele?\n(vai para cards/lixeira)":
+        "Delete the card “{name}” and its progress?\n(it goes to cards/lixeira)",
+    "Pausa": "Pause",
+    "Jogo pausado": "Game paused",
+    "Sair salva o progresso do Banapass antes de fechar o jogo.\n"
+    "(uma corrida pela metade não conta: o jogo grava o progresso ao terminar cada corrida)":
+        "Quitting saves the Banapass progress before closing the game.\n"
+        "(a race halfway through doesn't count: the game saves progress at the end of each race)",
+    "Continuar jogando": "Keep playing",
+    "Salvar e sair": "Save and quit",
+    "Controle: ◀ ▶ escolhe · A confirma · B continua": "Controller: ◀ ▶ pick · A confirm · B keep playing",
+}
