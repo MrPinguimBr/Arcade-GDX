@@ -149,6 +149,7 @@ def h_store(key):
         if c is not None:
             if key == "player_save":
                 merge_karts(c.get("data", {}).get("player_save"), req)
+                keep_name_and_records(c, c.get("data", {}).get("player_save"), req)
             c.setdefault("data", {})[key] = req
             c["data"][key + "_time"] = int(time.time())
             save_card(c)
@@ -205,6 +206,23 @@ def merge_karts(old_save, new_save):
         for e in old:
             if isinstance(e, list) and e and e[0] not in have:
                 new.append(e); have.add(e[0])
+    except Exception:
+        pass
+
+
+def keep_name_and_records(card, old_save, new_save):
+    """The game sometimes saves the country code where the name goes, or empty records, after a
+    loaded profile: keep the card's name and the last records instead."""
+    try:
+        P = new_save[4]
+        raw = card.get("player_name_raw")
+        for i in (5, 6):
+            if i < len(P) and isinstance(P[i], str):
+                if raw and (P[i] in ("JPN", "") or P[i] == P[-1]):
+                    P[i] = raw
+                break
+        if old_save and len(old_save) > 5 and len(old_save[5]) > 1 and old_save[5][1] and not new_save[5][1]:
+            new_save[5][1] = old_save[5][1]
     except Exception:
         pass
 

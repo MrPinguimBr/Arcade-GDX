@@ -13,7 +13,9 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See th
 - After a card with saved progress logged in, the game asked the server for its "judgement" data and
   closed when the answer had no 50-digit field. The local server now answers it properly.
 - Saved progress is loaded in the shape the game reads: owned karts and the per-mode records now come
-  back after a restart instead of being lost on the next save. Karts are never removed from a card.
+  back after a restart instead of being lost on the next save. Karts are never removed from a card,
+  and a save that comes back with the country code in place of the player's name, or with empty
+  records, keeps the card's name and the last records.
 - The loader logs where and why the game closes (crash address, C++ exceptions, exit calls) in
   `mkdxhook.log`, so a report can say what happened.
 
