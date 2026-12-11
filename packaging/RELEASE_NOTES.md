@@ -9,10 +9,13 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### New in 1.0.2: RecompLauncher Easy Setup
+- `recomplauncher.json` with the setup step's two ticks (English translation; Microsoft DirectX 9 / VC++ 2010 for Wine on Linux, with its license), `keeps_copy`, saves, logs and the game's options.
+- The built game is now a copy of yours (reflink or hard link where the disk allows, so usually no extra space) instead of links into it: it keeps playing if you move or delete your copy. The first start after updating builds once more.
+- Shader caches and winetricks downloads stay in the data folder.
+
 ### Fixed in 1.0.1
-- The Banapass window now opens on the **Card Validation** screen ("Please scan the card now") and the
-  chosen card logs in right there. Before, the card reached the game too early and was ignored, so the
-  timer ran out and the game said it couldn't sell a Banapassport.
+- The Banapass window opens on the **Card Validation** screen and the chosen card logs in right there.
 
 ### In this release
 - Loader for the cabinet hardware (JVS I/O, wheel board, Banapass reader, dongle, store network)

@@ -52,8 +52,16 @@ cards that keep your progress, controller setup in a window, and the English fan
 ### With RecompLauncher (easiest)
 
 Install **Arcade GDX** from [RecompLauncher](https://recomplauncher.com), point it at your game
-folder, and press Play. The launcher runs the build step for you and shows the options
-(language, narrator, Banapass picker, pause, gamescope) on the game's page.
+folder, and press Play. The setup screen builds the game for you, with two ticks:
+
+- **English translation** (on): downloads the fan translation during the build. Untick it for the
+  original Japanese; change it later with *Set Up Again*.
+- **Microsoft DirectX 9 and Visual C++ 2010 for Wine** (Linux only, required): ticking it accepts
+  Microsoft's license, and winetricks installs them in the game's own Wine prefix.
+
+The game's page has the other options: narrator, QR promo items, Banapass picker, Start + Select
+pause and steady full screen. Your cards and settings are backed up with the launcher's saves,
+and once built the game keeps playing even if you move or delete your own copy.
 
 ### By hand
 
@@ -65,7 +73,8 @@ folder, and press Play. The launcher runs the build step for you and shows the o
    `ArcadeGDX.exe` on Windows).
 3. In the window, pick your game folder (the one with `MK_AGP3_FINAL.exe`), choose the language
    and press **Build**. The first build takes a few minutes: it downloads the translation and, on
-   Linux, sets up Wine.
+   Linux, sets up Wine with Microsoft's DirectX 9 and Visual C++ 2010 runtimes (pressing Build
+   accepts their license).
 4. Press **Play**. Later you can start the game directly with `ArcadeGDX --play`, or add a menu
    shortcut with the ⭐ button.
 
@@ -115,7 +124,7 @@ Change them in **Controls & Banapass** (`ArcadeGDX --config`).
 
 ```
 recompdata/                ← next to the program, or the folder RecompLauncher gives
-├── game/                  the built game: links to your copy + patched files + loader
+├── game/                  the built game: a copy of yours (shared on disk where possible) + loader
 │   ├── mkdxhook.ini       controls and options
 │   └── mkdxhook.log       loader log
 ├── cards/                 Banapass cards (your progress)
@@ -140,10 +149,12 @@ loads it at start, and the loader then:
   only after checking the original bytes, so another build of the game is left alone;
 - adds the options: promo items, narrator, the card window hook and the pause combo.
 
-On Linux the game runs through Wine with DXVK in a prefix of its own. The build step links your
-copy's files into `recompdata/game` and copies only the ~110 files the translation patches.
-Expect about 3 GB in `recompdata` with English (patched copies, the original bytes kept to go back
-to Japanese, the downloaded translation and, on Linux, the Wine prefix), and under 0.5 GB in Japanese.
+On Linux the game runs through Wine with DXVK in a prefix of its own. The build step copies your
+game into `recompdata/game` the cheapest way the disk allows: a reflink on btrfs/XFS (no extra
+space, independent files), a hard link on the same disk, or a full copy (about 6.5 GB) on another
+one. The ~110 files the translation patches are always real copies, so your own copy never changes.
+On top of that, expect about 2.5 GB with English (the patched files, the original bytes kept to go
+back to Japanese, the downloaded translation and, on Linux, the Wine prefix).
 
 ## Building from source
 
