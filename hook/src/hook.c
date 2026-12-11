@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "hook.h"
+#include "divlen.h"
 
 FILE *g_log;
 char g_dir[MAX_PATH];
@@ -323,6 +324,36 @@ static void hex_at(const char *label, const BYTE *p, int n, const BYTE *mark) {
     hlog("  %s:%s", label, line);
 }
 
+// Divide-by-zero guard (#3): a DIV/IDIV by zero inside the exe gives 0 (quotient and remainder) and
+// the game goes on, instead of closing. A player's Windows PC hit one at exe 008552ff ~5 s after the
+// wheel board (STR PCB) was opened; the cause is not known yet, so every guarded division is logged
+// with the same details as a crash. [Debug] DivZeroGuard = 0 turns it off.
+int g_divzero_guard = 1;
+static int divzero_skip(EXCEPTION_POINTERS *e, uintptr_t at) {
+    if (!g_divzero_guard || !in_exe_code(at) || IsBadReadPtr((void*)at, 16)) return 0;
+    int size = 0, len = div_insn_len((const unsigned char*)at, &size);
+    if (!len) return 0;
+    CONTEXT *c = e->ContextRecord;
+    static volatile LONG seen;
+    LONG k = InterlockedIncrement(&seen);
+    if (k <= 6) {
+        hlog("divisao por zero em exe %08x ignorada (resultado 0, %d bytes, operando de %d bits), vez %ld; "
+             "eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx",
+             exe_va(at), len, size * 8, k, c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi);
+        if (k <= 2) {
+            hex_at("codigo", (const BYTE*)at - 24, 40, (const BYTE*)at);
+            char line[600];
+            ebp_chain(c->Ebp, line, sizeof line, 16);
+            hlog("  quadros (ebp):%s", line);
+        }
+    } else if (k == 7) hlog("divisao por zero: mais casos ignorados sem log");
+    if (size == 1) c->Eax &= 0xFFFF0000;                               // AL quotient, AH remainder
+    else if (size == 2) { c->Eax &= 0xFFFF0000; c->Edx &= 0xFFFF0000; } // AX, DX
+    else { c->Eax = 0; c->Edx = 0; }
+    c->Eip += len;
+    return 1;
+}
+
 static LONG WINAPI crash_logger(EXCEPTION_POINTERS *e) {
     static volatile LONG n;
     DWORD code = e->ExceptionRecord->ExceptionCode;
@@ -346,9 +377,10 @@ static LONG WINAPI crash_logger(EXCEPTION_POINTERS *e) {
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
         code != EXCEPTION_INT_DIVIDE_BY_ZERO && code != EXCEPTION_STACK_OVERFLOW && code != 0xC0000409)
         return EXCEPTION_CONTINUE_SEARCH;
+    uintptr_t at = (uintptr_t)e->ExceptionRecord->ExceptionAddress;
+    if (code == EXCEPTION_INT_DIVIDE_BY_ZERO && divzero_skip(e, at)) return EXCEPTION_CONTINUE_EXECUTION;
     if (InterlockedIncrement(&n) > 4) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT *c = e->ContextRecord;
-    uintptr_t at = (uintptr_t)e->ExceptionRecord->ExceptionAddress;
     char w[80]; where(at, w, sizeof w);
     hlog("FALHA 0x%08lx em %p (acesso %p) eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx ebp=%08lx esp=%08lx",
          code, e->ExceptionRecord->ExceptionAddress,
@@ -393,6 +425,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
         AddVectoredExceptionHandler(1, crash_logger);
         config_load();
         g_str_port = cfg_int("General", "StrComPort", 1);
+        g_divzero_guard = cfg_int("Debug", "DivZeroGuard", 1);
+        if (!g_divzero_guard) hlog("protecao contra divisao por zero desligada");
         install_hooks();
         input_init();
         profile_start();
