@@ -452,14 +452,37 @@ def setup_prefix(lo, hi):
     progress(hi, "Wine prefix is ready")
 
 
+VC2010 = "Visual C++ 2010 Redistributable x86 (vcredist_x86.exe): https://www.microsoft.com/download/details.aspx?id=26999"
+DX2010 = "DirectX End-User Runtime (June 2010): https://www.microsoft.com/download/details.aspx?id=8109"
+MEDIA = "Media Feature Pack (Windows N editions: Settings > Apps > Optional features > Media Feature Pack)"
+# DLLs the game's exe imports that a fresh Windows doesn't have. The exe is 32-bit, so they must be the
+# 32-bit ones (SysWOW64 on 64-bit Windows): the x64 Visual C++ package alone doesn't help (#15).
+WINDOWS_RUNTIMES = [("msvcr100.dll", VC2010), ("d3dx9_43.dll", DX2010), ("d3dx10_43.dll", DX2010),
+                    ("mfplat.dll", MEDIA), ("mfreadwrite.dll", MEDIA), ("mf.dll", MEDIA)]
+
+
+def missing_windows_runtimes():
+    """[(dll, package)] the game needs and Windows doesn't have."""
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    wow = os.path.join(root, "SysWOW64")
+    sysdir = wow if os.path.isdir(wow) else os.path.join(root, "System32")
+    return [(dll, what) for dll, what in WINDOWS_RUNTIMES
+            if not os.path.exists(os.path.join(sysdir, dll)) and not os.path.exists(os.path.join(paths.GAME, dll))]
+
+
+def runtimes_message(missing):
+    packs = []
+    for _, what in missing:
+        if what not in packs:
+            packs.append(what)
+    return ("The game can't start: Windows is missing " + ", ".join(d for d, _ in missing) + ".\n\nInstall:\n- "
+            + "\n- ".join(packs) + "\n\nThen press Play again.")
+
+
 def check_windows_runtimes():
-    sysdir = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
-                          "SysWOW64" if os.path.isdir(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "SysWOW64")) else "System32")
-    need = {"d3dx9_43.dll": "DirectX End-User Runtime (June 2010): https://www.microsoft.com/download/details.aspx?id=8109",
-            "msvcr100.dll": "Visual C++ 2010 Redistributable (x86): https://www.microsoft.com/download/details.aspx?id=26999"}
-    for dll, what in need.items():
-        if not os.path.exists(os.path.join(sysdir, dll)):
-            say(f"Warning: {dll} wasn't found. If the game doesn't start, install the {what}")
+    missing = missing_windows_runtimes()
+    if missing:
+        say("Warning: " + runtimes_message(missing).replace("\n", " "))
 
 
 # ------------------------------------------------------------------ the whole step

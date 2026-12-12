@@ -7,7 +7,14 @@
 | `ArcadeGDX-v*-Windows-x64.zip` | Windows 10/11 (experimental, untested on real Windows) |
 
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
-Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
+Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Windows needs the
+[Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
+[DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
+
+### Fixed in 1.0.13
+- **"MSVCR100.dll was not found" and the game never loading** ([#15](https://github.com/MrPinguimBr/Arcade-GDX/issues/15)):
+  before starting the game, Arcade GDX on Windows checks the Microsoft runtimes the game needs (Visual C++ 2010 x86,
+  DirectX June 2010, Media Foundation) and says which one to install, instead of waiting for a game that can't start.
 
 ### Fixed in 1.0.12
 - **"Could not find any compatible Direct3D devices" on Windows 11** ([#1](https://github.com/MrPinguimBr/Arcade-GDX/issues/1)):

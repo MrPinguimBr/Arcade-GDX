@@ -121,6 +121,13 @@ def play(lang=None, extra=()):
         if got != lang:
             print("The English translation isn't downloaded yet: build again to get it.", flush=True)
     prepare.install_loader()
+    if paths.WINDOWS:
+        missing = prepare.missing_windows_runtimes()
+        if missing:
+            # without them Windows stops the exe with "MSVCR100.dll was not found" and Arcade GDX
+            # was left waiting for a game that never started (#15)
+            message(prepare.runtimes_message(missing))
+            return 1
     bad = prepare.broken_data(paths.GAME)
     if bad:
         message(f"{len(bad)} game file(s) are damaged and the game would crash on its first loading screen: "
