@@ -246,9 +246,9 @@ EN = {
     "Pausa": "Pause",
     "Jogo pausado": "Game paused",
     "Sair salva o progresso do Banapass antes de fechar o jogo.\n"
-    "(uma corrida pela metade não conta: o jogo grava o progresso ao terminar cada corrida)":
-        "Quitting saves the Banapass progress before closing the game.\n"
-        "(a race halfway through doesn't count: the game saves progress at the end of each race)",
+    "(o jogo grava o progresso no fim de cada crédito: o que foi feito no crédito atual se perde)":
+        "Quitting backs up your Banapass cards before closing the game.\n"
+        "(the game saves progress at the end of each credit: the credit in progress is lost)",
     "Continuar jogando": "Keep playing",
     "Salvar e sair": "Save and quit",
     "Controle: ◀ ▶ escolhe · A confirma · B continua": "Controller: ◀ ▶ pick · A confirm · B keep playing",

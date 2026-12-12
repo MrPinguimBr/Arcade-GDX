@@ -5,7 +5,7 @@ Roda só em 127.0.0.1. O jogo (via mkdxhook) manda POST com um array JSON; cada 
 array JSON cujo índice 0 é o código de resultado (0 = sucesso). Os dados de cada cartão Banapass
 ficam em recompdata/cards/<codigo>.json (criados/gerenciados pelo configurador).
 """
-import json, os, sys, time, threading, argparse, subprocess, configparser, shutil
+import json, os, re, sys, time, threading, argparse, subprocess, configparser, shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import paths, plat
@@ -248,9 +248,15 @@ def player_record_from_save(save_req):
         else:
             f5 = save_req[2]
         name, rest = rest[0], rest[1:]
-        country = rest[-1] if rest and isinstance(rest[-1], str) else "JPN"
         ints = [v for v in rest if not isinstance(v, str)]
-        P2 = [access, amid, f2, shop, f4, f5, name, country] + ints
+        # P'[6] is the game version the card was saved with ("18.16", saveData[3]); the game reads it
+        # as a number (dots dropped) and refuses the card when it is above its own 18.16 ("This card
+        # has been saved on an updated version of the game") or below 11.41. Up to 1.0.17 the name
+        # went there, so no saved card ever loaded (#16, #17). The name comes after it.
+        ver = save_req[3] if len(save_req) > 3 and isinstance(save_req[3], str) else ""
+        if not re.fullmatch(r"\d+\.\d+", ver) or not ("11.41" <= ver.zfill(5) <= "18.16"):
+            ver = "18.16"
+        P2 = [access, amid, f2, shop, f4, f5, ver, name] + ints
         A = save_req[5] if len(save_req) > 5 else []
         Q = save_lists_to_get(A)
         S = save_req[8] if len(save_req) > 8 and isinstance(save_req[8], list) else []

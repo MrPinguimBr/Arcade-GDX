@@ -11,6 +11,14 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.18: saved progress loads again
+- **"This card has been saved on an updated version of the game"** ([#16](https://github.com/MrPinguimBr/Arcade-GDX/issues/16),
+  [#17](https://github.com/MrPinguimBr/Arcade-GDX/issues/17)): the game saved your progress, but the local server sent it
+  back with the player's name in the field where the game expects the version the card was saved with. The game read
+  the name as a newer version, refused the card and played as a guest, so no progress (cups, karts, QR items)
+  ever came back. Cards now load: "Card data was successfully read!". Progress saved by earlier versions loads too.
+- The game saves at the end of each **credit**, not of each race: quitting in the middle of a credit loses it.
+
 ### Fixed in 1.0.17
 - **"Could not find any compatible Direct3D devices" on PCs with more than one graphics adapter**
   ([#1](https://github.com/MrPinguimBr/Arcade-GDX/issues/1)): the game only looks for display modes on the monitors

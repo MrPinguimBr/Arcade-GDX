@@ -84,8 +84,17 @@ static int grant_promo(void) {
 }
 // chamado depois de cada Present, no fio do jogo
 void promo_tick(void) {
-    static int k, on = -1;
+    static int k, on = -1, allk = -1;
     if (++k % 30) return;
+    if (allk < 0) { char e[4]; allk = GetEnvironmentVariableA("MKDX_ALLKARTS", e, sizeof e) > 0 ? atoi(e) : 0; }
+    if (allk) {   // teste: todos os karts marcados como possuídos
+        uint8_t *P = *(uint8_t**)EVA(0xEAEE5C);
+        if (P && !IsBadWritePtr(P + 0x760, 256 * 8))
+        {   int n = 0;
+            for (int i = 0; i < 134; i++) if (P[0x760 + i * 8] < allk) { P[0x760 + i * 8] = (uint8_t)allk; n++; }
+            if (n) { static int c; if (c++ < 10) hlog("teste: %d karts marcados (P=%p)", n, P); }
+        }
+    }
     if (k % 300 == 0 || on < 0) on = cfg_int("Options", "PromoItems", 1);
     if (!on) return;
     int n = grant_promo();

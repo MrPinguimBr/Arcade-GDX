@@ -123,7 +123,8 @@ Cross = A, Circle = B, Square = X, Triangle = Y, Options = Start, Create = Back.
 
 - Cards are JSON files in `recompdata/cards/`. Create, rename, delete, import and export them in
   **Controls & Banapass → Banapass**, or in the window that opens when the game asks for a card.
-- The game saves your progress **at the end of each race**. A race you quit halfway doesn't count.
+- The game saves your progress **at the end of each credit** (after the results). Quitting in the middle
+  of a credit loses what was done in it.
 - A new Arcade GDX version in another folder copies the cards and saves of the one used last, if it has none yet.
 - Deleted cards go to `cards/lixeira/` (trash); quitting from the pause window keeps the last
   20 backups in `cards/backup/`.

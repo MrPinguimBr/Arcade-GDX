@@ -173,7 +173,7 @@ class PauseBox(Popup):
         t = QLabel("⏸  <b>" + tx("Jogo pausado") + "</b>"); t.setStyleSheet("font-size:28px;"); t.setAlignment(Qt.AlignCenter)
         lay.addWidget(t)
         info = QLabel(tx("Sair salva o progresso do Banapass antes de fechar o jogo.\n"
-                         "(uma corrida pela metade não conta: o jogo grava o progresso ao terminar cada corrida)"))
+                         "(o jogo grava o progresso no fim de cada crédito: o que foi feito no crédito atual se perde)"))
         info.setAlignment(Qt.AlignCenter); info.setWordWrap(True); lay.addWidget(info)
         row = QHBoxLayout()
         b_go = QPushButton("▶  " + tx("Continuar jogando")); b_go.clicked.connect(self.reject)
