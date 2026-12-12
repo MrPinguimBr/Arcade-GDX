@@ -419,7 +419,14 @@ void input_poll(input_state *s) {
             if (now < coin_pulse_until) on[A_COIN] = 1;
         }
     }
-    s->test = on[A_TEST]; s->service = on[A_SERVICE]; s->coin1 = on[A_COIN]; s->card = on[A_CARD];
+    // Test on a real cabinet is a maintained toggle switch; with a momentary key/button you'd have to hold
+    // it or the game just loops through boot. [Options] TestToggle=1 (default) makes a tap flip it on/off.
+    static int test_tgl = -1; static DWORD test_chk; static int test_latch, test_prev;
+    if (test_tgl < 0 || GetTickCount() - test_chk > 2000) { test_tgl = cfg_int("Options", "TestToggle", 1); test_chk = GetTickCount(); }
+    if (on[A_TEST] && !test_prev) test_latch = !test_latch;
+    test_prev = on[A_TEST];
+    s->test = test_tgl ? test_latch : on[A_TEST];
+    s->service = on[A_SERVICE]; s->coin1 = on[A_COIN]; s->card = on[A_CARD];
     for (int a = 0; a < A_COUNT; a++)
         if (on[a] && map_byte[a] >= 0) s->p1[map_byte[a]] |= 1 << map_bit[a];
 

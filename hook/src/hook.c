@@ -247,6 +247,22 @@ static void WINAPI h_OutputDebugStringA(LPCSTR s) {
 }
 
 // ---------------------------------------------------------------- init
+// Panic quit: hold/press Escape to force-close the game, even when it has the screen locked.
+// GetAsyncKeyState reads the hardware key regardless of focus or exclusive full screen, so this
+// always works; ExitProcess returns the screen and mouse. (Requested by the operator.)
+static DWORD WINAPI quit_watcher(LPVOID p) {
+    (void)p;
+    for (;;) {
+        if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) {
+            hlog("quit: Escape pressionado - encerrando o jogo");
+            Sleep(20);
+            ExitProcess(0);
+        }
+        Sleep(40);
+    }
+    return 0;
+}
+
 static void install_hooks(void) {
     HMODULE exe = GetModuleHandleA(NULL);
 #define H(dll, fn) iat_hook(exe, dll, #fn, (void*)h_##fn, (void**)&o_##fn)
@@ -275,6 +291,7 @@ static void install_hooks(void) {
     exit_hooks(exe);
     drive_hooks(exe);
     dinput_hooks(exe);
+    CloseHandle(CreateThread(NULL, 0, quit_watcher, NULL, 0, NULL));  // Escape = quit
 }
 
 // Who closes the game: logged with the caller's address.
