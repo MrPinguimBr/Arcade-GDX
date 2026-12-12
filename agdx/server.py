@@ -148,8 +148,11 @@ def h_store(key):
         c = current_card()
         if c is not None:
             if key == "player_save":
-                merge_karts(c.get("data", {}).get("player_save"), req)
-                keep_name_and_records(c, c.get("data", {}).get("player_save"), req)
+                prev = c.get("data", {}).get("player_save")
+                merge_karts(prev, req)      # A[2]: owned karts (already protected upstream)
+                merge_unlocks(prev, req, 0)  # A[0]: equipped-kart / activation entries
+                merge_unlocks(prev, req, 1)  # A[1]: characters / items
+                keep_name_and_records(c, prev, req)
             c.setdefault("data", {})[key] = req
             c["data"][key + "_time"] = int(time.time())
             save_card(c)
@@ -202,6 +205,25 @@ def merge_karts(old_save, new_save):
     try:
         old = old_save[5][2] if old_save and len(old_save) > 5 and len(old_save[5]) > 2 else []
         new = new_save[5][2]
+        have = {e[0] for e in new if isinstance(e, list) and e}
+        for e in old:
+            if isinstance(e, list) and e and e[0] not in have:
+                new.append(e); have.add(e[0])
+    except Exception:
+        pass
+
+
+def merge_unlocks(old_save, new_save, idx):
+    """Keep every entry of save list `idx` from the last save, like merge_karts does for karts.
+    The game sends A[0]/A[1]/A[2] only when something changes and relies on the profile server
+    to remember the rest; without this, unlocks sent in an earlier race (e.g. an equipped kart in
+    A[0], characters/items in A[1]) are wiped the moment a later save omits them. merge_karts
+    already protects A[2]; this does the same for A[0] and A[1]."""
+    try:
+        old = old_save[5][idx] if old_save and len(old_save) > 5 and len(old_save[5]) > idx else []
+        new = new_save[5][idx]
+        if not isinstance(new, list):
+            return
         have = {e[0] for e in new if isinstance(e, list) and e}
         for e in old:
             if isinstance(e, list) and e and e[0] not in have:
