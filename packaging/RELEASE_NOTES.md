@@ -11,6 +11,17 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.14: pixelated picture and controllers that stopped answering (Windows)
+- **Sharp picture again.** Since 1.0.10 the game ran in a borderless window by default, and the stretched 1360x768
+  picture looked much more pixelated than before. Exclusive full screen is the default again (the graphics card
+  scales the picture), with the 1360x768 fix for "no compatible Direct3D devices" kept. If exclusive full screen
+  fails, the game falls back to the borderless window by itself. **Controls & Banapass → Video** still offers the
+  borderless window (faster Alt+Tab).
+- **Controllers that only worked through the game itself answer again.** 1.0.10 hid every controller from the game's
+  own DirectInput, to stop Xbox pads from pressing two things at once (#4). Now only the controllers the loader reads
+  itself are hidden (Xbox/XInput pads and PlayStation controllers). Other pads, wheels and joysticks reach the game
+  as they did up to 1.0.9.
+
 ### Fixed in 1.0.13
 - **"MSVCR100.dll was not found" and the game never loading** ([#15](https://github.com/MrPinguimBr/Arcade-GDX/issues/15)):
   before starting the game, Arcade GDX on Windows checks the Microsoft runtimes the game needs (Visual C++ 2010 x86,

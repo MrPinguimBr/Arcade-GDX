@@ -5,12 +5,16 @@
 // Windows the game stops with "Could not find any compatible Direct3D devices".
 //
 // The game draws with Direct3D 10 (DXGI swap chain); DXUT can also look at Direct3D 9. With
-// [Video] Borderless = 1 (auto, the default, means on for Windows and off under Wine, where Wine and
-// gamescope handle the mode by themselves), the loader:
-//   * adds 1360x768 to the display modes Direct3D 9 and DXGI report, so DXUT finds its mode (#1:
-//     1.0.5 to 1.0.9 only did it for Direct3D 9, and the game kept stopping on Windows);
-//   * creates the device windowed instead of exclusive full screen, in a borderless window that
-//     covers the monitor. Direct3D stretches the 1360x768 picture to it, and Alt+Tab is instant.
+// On Windows the loader always adds 1360x768 to the display modes Direct3D 9 and DXGI report, so DXUT
+// finds its mode (#1). Then, by [Video] Borderless:
+//   * auto (default) / 0: exclusive full screen, as the game asks. The graphics card scales the
+//     1360x768 picture to the monitor: the sharpest picture. If exclusive full screen fails, the game
+//     falls back to the borderless window.
+//   * 1: the device is created windowed, in a borderless window that covers the monitor. Direct3D
+//     stretches the 1360x768 picture to it (softer), and Alt+Tab is instant.
+// 1.0.10 to 1.0.13 made the borderless window the default; players found the picture much more
+// pixelated than before, so auto went back to exclusive full screen.
+// Under Wine (auto) nothing is changed: Wine and gamescope handle the mode by themselves.
 #define COBJMACROS
 #include "hook.h"
 #include <d3d9.h>
@@ -44,6 +48,7 @@ static CreateDevEx_t o_CreateDeviceEx;
 static Reset_t o_Reset;
 static ResetEx_t o_ResetEx;
 static HWND game_wnd;
+static int g_borderless;          // 1 = windowed device in a borderless window (see the top)
 
 static void put_ptr(void **slot, void *v) {
     DWORD old;
@@ -111,7 +116,7 @@ static HRESULT WINAPI h_EnumModesEx(IDirect3D9Ex *d, UINT ad, const D3DDISPLAYMO
 
 // ---------------------------------------------------------------- windowed device, borderless window
 static void to_windowed(D3DPRESENT_PARAMETERS *pp, HWND focus) {
-    if (!pp) return;
+    if (!pp || !g_borderless) return;
     hlog("video: dispositivo %ux%u %s %uHz swap=%d", pp->BackBufferWidth, pp->BackBufferHeight,
          pp->Windowed ? "janela" : "tela cheia", pp->FullScreen_RefreshRateInHz, (int)pp->SwapEffect);
     if (!pp->Windowed) {
@@ -128,7 +133,7 @@ static void to_windowed(D3DPRESENT_PARAMETERS *pp, HWND focus) {
 }
 
 static void cover_monitor(void) {
-    if (!game_wnd) return;
+    if (!game_wnd || !g_borderless) return;
     MONITORINFO mi = { sizeof mi };
     if (!GetMonitorInfoA(MonitorFromWindow(game_wnd, MONITOR_DEFAULTTOPRIMARY), &mi)) return;
     SetWindowLongA(game_wnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
@@ -147,7 +152,7 @@ static HRESULT WINAPI h_Reset(IDirect3DDevice9 *dev, D3DPRESENT_PARAMETERS *pp) 
 
 static HRESULT WINAPI h_ResetEx(IDirect3DDevice9Ex *dev, D3DPRESENT_PARAMETERS *pp, D3DDISPLAYMODEEX *fm) {
     to_windowed(pp, NULL);
-    HRESULT r = o_ResetEx(dev, pp, NULL);
+    HRESULT r = o_ResetEx(dev, pp, g_borderless ? NULL : fm);
     if (SUCCEEDED(r)) cover_monitor();
     return r;
 }
@@ -174,7 +179,7 @@ static HRESULT WINAPI h_CreateDevice(IDirect3D9Ex *d, UINT ad, D3DDEVTYPE t, HWN
 static HRESULT WINAPI h_CreateDeviceEx(IDirect3D9Ex *d, UINT ad, D3DDEVTYPE t, HWND focus, DWORD fl,
                                        D3DPRESENT_PARAMETERS *pp, D3DDISPLAYMODEEX *fm, IDirect3DDevice9Ex **out) {
     to_windowed(pp, focus);
-    HRESULT r = o_CreateDeviceEx(d, ad, t, focus, fl, pp, NULL, out);   // windowed: no full-screen mode
+    HRESULT r = o_CreateDeviceEx(d, ad, t, focus, fl, pp, g_borderless ? NULL : fm, out);   // windowed: no full-screen mode
     if (SUCCEEDED(r) && out && *out) { hook_device((IDirect3DDevice9 *)*out, 1); cover_monitor(); }
     else hlog("video: CreateDeviceEx falhou (0x%08lx)", (unsigned long)r);
     return r;
@@ -299,7 +304,16 @@ static HRESULT WINAPI h_EnumAdapters1(void *fac, UINT i, void **out) {
 }
 
 // Full screen stays a borderless window: the game asking for exclusive full screen is a no-op.
+static void sc_windowed(DXGI_SWAP_CHAIN_DESC *d);
 static HRESULT WINAPI h_SetFullscreenState(void *sc, BOOL fs, void *target) {
+    if (fs && !g_borderless) {
+        HRESULT r = o_SetFullscreenState(sc, fs, target);
+        if (SUCCEEDED(r)) return r;
+        hlog("video: tela cheia exclusiva falhou (0x%08lx); passando para janela sem borda", (unsigned long)r);
+        g_borderless = 1;
+        cover_monitor();
+        return S_OK;
+    }
     if (fs) { static int said; if (!said++) hlog("video: pedido de tela cheia exclusiva ignorado (janela sem borda)"); return S_OK; }
     return o_SetFullscreenState(sc, fs, target);
 }
@@ -308,6 +322,7 @@ static HRESULT WINAPI h_SetFullscreenState(void *sc, BOOL fs, void *target) {
 typedef HRESULT (WINAPI *ResizeBuffers_t)(void *, UINT, UINT, UINT, DXGI_FORMAT, UINT);
 static ResizeBuffers_t o_ResizeBuffers;
 static HRESULT WINAPI h_ResizeBuffers(void *sc, UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT fl) {
+    if (!g_borderless) return o_ResizeBuffers(sc, n, w, h, f, fl);
     return o_ResizeBuffers(sc, n, GAME_W, GAME_H, f, fl);
 }
 static void hook_swapchain(void *sc) {
@@ -318,6 +333,12 @@ static void hook_swapchain(void *sc) {
 }
 static void sc_windowed(DXGI_SWAP_CHAIN_DESC *d) {
     if (!d) return;
+    if (d->OutputWindow) game_wnd = d->OutputWindow;
+    if (!g_borderless) {
+        hlog("video: swap chain %ux%u %s (tela cheia exclusiva; a placa de video ajusta ao monitor)",
+             d->BufferDesc.Width, d->BufferDesc.Height, d->Windowed ? "janela" : "tela cheia");
+        return;
+    }
     hlog("video: swap chain %ux%u %s %u/%u Hz", d->BufferDesc.Width, d->BufferDesc.Height,
          d->Windowed ? "janela" : "tela cheia", d->BufferDesc.RefreshRate.Numerator, d->BufferDesc.RefreshRate.Denominator);
     if (!d->Windowed) {
@@ -332,6 +353,12 @@ static void sc_windowed(DXGI_SWAP_CHAIN_DESC *d) {
 static HRESULT WINAPI h_CreateSwapChain(void *fac, IUnknown *dev, DXGI_SWAP_CHAIN_DESC *d, void **out) {
     sc_windowed(d);
     HRESULT r = o_CreateSwapChain(fac, dev, d, out);
+    if (FAILED(r) && !g_borderless && d && !d->Windowed) {
+        hlog("video: swap chain em tela cheia exclusiva falhou (0x%08lx); passando para janela sem borda", (unsigned long)r);
+        g_borderless = 1;
+        sc_windowed(d);
+        r = o_CreateSwapChain(fac, dev, d, out);
+    }
     if (SUCCEEDED(r) && out && *out) { hook_swapchain(*out); cover_monitor(); }
     else hlog("video: CreateSwapChain falhou (0x%08lx)", (unsigned long)r);
     return r;
@@ -356,6 +383,10 @@ static HRESULT WINAPI h_D3D10CreateDeviceAndSwapChain(void *a, UINT t, HMODULE s
                                                       DXGI_SWAP_CHAIN_DESC *d, void **sc, void **dev) {
     sc_windowed(d);
     HRESULT r = o_D3D10CreateDeviceAndSwapChain(a, t, sw, fl, sdk, d, sc, dev);
+    if (FAILED(r) && !g_borderless && d && !d->Windowed) {
+        g_borderless = 1; sc_windowed(d);
+        r = o_D3D10CreateDeviceAndSwapChain(a, t, sw, fl, sdk, d, sc, dev);
+    }
     if (SUCCEEDED(r) && sc && *sc) { hook_swapchain(*sc); cover_monitor(); }
     return r;
 }
@@ -363,6 +394,10 @@ static HRESULT WINAPI h_D3D10CreateDeviceAndSwapChain1(void *a, UINT t, HMODULE 
                                                        DXGI_SWAP_CHAIN_DESC *d, void **sc, void **dev) {
     sc_windowed(d);
     HRESULT r = o_D3D10CreateDeviceAndSwapChain1(a, t, sw, fl, lvl, sdk, d, sc, dev);
+    if (FAILED(r) && !g_borderless && d && !d->Windowed) {
+        g_borderless = 1; sc_windowed(d);
+        r = o_D3D10CreateDeviceAndSwapChain1(a, t, sw, fl, lvl, sdk, d, sc, dev);
+    }
     if (SUCCEEDED(r) && sc && *sc) { hook_swapchain(*sc); cover_monitor(); }
     return r;
 }
@@ -406,7 +441,7 @@ static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
 // The borderless window keeps covering the monitor when the game moves or resizes its window.
 static BOOL (WINAPI *o_SetWindowPos)(HWND, HWND, int, int, int, int, UINT);
 static BOOL WINAPI h_SetWindowPos(HWND w, HWND after, int x, int y, int cx, int cy, UINT fl) {
-    if (w && w == game_wnd && !(fl & SWP_NOSIZE)) {
+    if (g_borderless && w && w == game_wnd && !(fl & SWP_NOSIZE)) {
         MONITORINFO mi = { sizeof mi };
         if (GetMonitorInfoA(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &mi)) {
             x = mi.rcMonitor.left; y = mi.rcMonitor.top;
@@ -441,8 +476,9 @@ void video_hooks(HMODULE exe) {
     iat_hook_quiet(exe, "USER32.dll", "MessageBoxW", (void *)h_MessageBoxW, (void **)&o_MessageBoxW);
     char b[16];
     GetPrivateProfileStringA("Video", "Borderless", "auto", b, sizeof b, g_ini);
-    int v = (b[0] >= '0' && b[0] <= '9') ? atoi(b) : (running_on_wine() ? 0 : 1);   // auto
-    if (!v) return;
+    int is_auto = !(b[0] >= '0' && b[0] <= '9');
+    if (is_auto && running_on_wine()) return;   // Wine / gamescope handle the mode
+    g_borderless = !is_auto && atoi(b) != 0;
     // DPI aware: on a scaled monitor (4K at 200%...) Windows would otherwise draw the game at a
     // fraction of the screen (#10)
     {   HMODULE u = GetModuleHandleA("user32.dll");
@@ -460,6 +496,7 @@ void video_hooks(HMODULE exe) {
     iat_hook_quiet(exe, "d3d10_1.dll", "D3D10CreateDeviceAndSwapChain1", (void *)h_D3D10CreateDeviceAndSwapChain1,
                    (void **)&o_D3D10CreateDeviceAndSwapChain1);
     iat_hook_quiet(exe, "USER32.dll", "SetWindowPos", (void *)h_SetWindowPos, (void **)&o_SetWindowPos);
-    hlog("video: modo 1360x768 garantido e tela cheia em janela sem borda (Direct3D 9 %s, Direct3D 10 %s)",
+    hlog("video: modo 1360x768 garantido, %s (Direct3D 9 %s, Direct3D 10 %s)",
+         g_borderless ? "tela cheia em janela sem borda" : "tela cheia exclusiva",
          d9 ? "sim" : "nao importado", gp ? "sim" : "GetProcAddress nao importado");
 }

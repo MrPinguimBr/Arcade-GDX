@@ -191,8 +191,8 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`): push a `
 - **winetricks fails.** It downloads DirectX and DXVK from their official sources: check your
   connection and press Build again. Its output is in the build log.
 - **"Could not find any compatible Direct3D devices" (Windows).** Fixed in 1.0.5: the game wants
-  the cabinet's 1360x768 mode, and the loader now adds it and runs the game in a borderless window
-  (`[Video] Borderless` in `mkdxhook.ini`). If you still see it, open an issue with
+  the cabinet's 1360x768 mode, and the loader now adds it. The game runs in exclusive full screen
+  (sharpest picture); **Controls & Banapass → Video** can switch to a borderless window (`[Video] Borderless`). If you still see it, open an issue with
   `recompdata/game/mkdxhook.log`.
 - **The picture sits in the top-left corner after Alt+Tab (Linux).** Install gamescope and keep
   *Steady full screen* on.

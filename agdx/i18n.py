@@ -63,8 +63,8 @@ EN = {
     "Automático": "Automatic",
     "Tela cheia em janela sem borda": "Borderless full screen",
     "Tela cheia exclusiva": "Exclusive full screen",
-    "Windows. Automático = janela sem borda no Windows; no Linux o gamescope cuida disso.":
-        "Windows. Automatic = borderless window on Windows; on Linux gamescope takes care of it.",
+    "Windows. Automático = tela cheia exclusiva (imagem mais nítida); janela sem borda deixa o Alt+Tab mais rápido. No Linux o gamescope cuida disso.":
+        "Windows. Automatic = exclusive full screen (sharpest picture); the borderless window makes Alt+Tab faster. On Linux gamescope takes care of it.",
     "Modo de tela (Windows)": "Screen mode (Windows)", "Botão 1 (Enter do menu de teste)": "Button 1 (test menu Enter)",
     "Item (botão direito do volante)": "Item (right wheel button)",
     # binding names (config.describe)
