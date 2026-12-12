@@ -56,6 +56,32 @@ int iat_hook(HMODULE mod, const char *dll, const char *func, void *repl, void **
     return n;
 }
 
+// Hook an import that the exe brings in BY ORDINAL (WS2_32's BSD-socket calls are ordinal-only,
+// so iat_hook by name never finds them). Match on the ordinal number instead.
+int iat_hook_ord(HMODULE mod, const char *dll, WORD ordinal, void *repl, void **orig) {
+    BYTE *base = (BYTE*)mod;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY *dd = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dd->VirtualAddress) return 0;
+    int n = 0;
+    for (IMAGE_IMPORT_DESCRIPTOR *d = (void*)(base + dd->VirtualAddress); d->Name; d++) {
+        if (_stricmp((char*)base + d->Name, dll)) continue;
+        IMAGE_THUNK_DATA *ot = (void*)(base + (d->OriginalFirstThunk ? d->OriginalFirstThunk : d->FirstThunk));
+        IMAGE_THUNK_DATA *ft = (void*)(base + d->FirstThunk);
+        for (; ot->u1.AddressOfData; ot++, ft++) {
+            if (!IMAGE_SNAP_BY_ORDINAL(ot->u1.Ordinal)) continue;
+            if (IMAGE_ORDINAL(ot->u1.Ordinal) != ordinal) continue;
+            DWORD old;
+            VirtualProtect(&ft->u1.Function, 4, PAGE_READWRITE, &old);
+            if (orig && !*orig) *orig = (void*)ft->u1.Function;
+            ft->u1.Function = (DWORD_PTR)repl;
+            VirtualProtect(&ft->u1.Function, 4, old, &old);
+            n++;
+        }
+    }
+    return n;
+}
+
 // ---------------------------------------------------------------- serial (JVS em COM3)
 static HANDLE g_jvs_handle;   // handle falso devolvido para COM3
 static HANDLE g_str_handle;   // handle falso para a STR PCB (motor do volante)
