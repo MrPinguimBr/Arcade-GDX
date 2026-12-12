@@ -11,6 +11,12 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.17
+- **"Could not find any compatible Direct3D devices" on PCs with more than one graphics adapter**
+  ([#1](https://github.com/MrPinguimBr/Arcade-GDX/issues/1)): the game only looks for display modes on the monitors
+  of each adapter. A graphics card without a monitor of its own (a laptop's fast GPU, or a monitor plugged into the
+  motherboard) now uses the monitor of another adapter. `mkdxhook.log` lists each adapter and whether it has a monitor.
+
 ### Fixed in 1.0.16: black screen after inserting a coin (Windows)
 - **Black screen after the coin** ([#18](https://github.com/MrPinguimBr/Arcade-GDX/issues/18)): 1.0.14 put the game back
   in exclusive full screen, and the card window that opens after the coin can't show over it. The borderless window

@@ -284,8 +284,47 @@ static void hook_output(void *o) {
     if (vt[8] == (void *)h_GetDisplayModeList) return;
     o_GetDisplayModeList = (ModeList_t)vt[8]; put_ptr(&vt[8], (void *)h_GetDisplayModeList);
 }
+static void adapter_name(void *ad, char *buf, int n) {
+    DXGI_ADAPTER_DESC d; memset(&d, 0, sizeof d);
+    typedef HRESULT (WINAPI *GetDesc_t)(void *, DXGI_ADAPTER_DESC *);
+    buf[0] = 0;
+    if (SUCCEEDED(((GetDesc_t)(*(void ***)ad)[8])(ad, &d)))
+        snprintf(buf, n, "%ls (%04x:%04x)", d.Description, d.VendorId, d.DeviceId);
+}
+// An adapter with no monitor of its own (the fast graphics card of a laptop with two cards, a card
+// whose monitor is plugged into the motherboard): DXUT finds no display modes there and, when no
+// adapter has a monitor, says "Could not find any compatible Direct3D devices" (#1). Such an adapter
+// is handed the first monitor of another adapter: Windows shows the picture across cards.
+static int borrowed;
+static HRESULT borrow_output(void *ad, void **out) {
+    void *fac = NULL;
+    typedef HRESULT (WINAPI *GetParent_t)(void *, REFIID, void **);
+    if (FAILED(((GetParent_t)(*(void ***)ad)[6])(ad, &IID_IDXGIFactory, &fac)) || !fac) return DXGI_ERROR_NOT_FOUND;
+    HRESULT r = DXGI_ERROR_NOT_FOUND;
+    for (UINT j = 0; j < 8 && FAILED(r); j++) {
+        void *other = NULL;
+        if (FAILED(o_EnumAdapters(fac, j, &other)) || !other) break;
+        if (other != ad) {
+            r = o_EnumOutputs(other, 0, out);
+            if (SUCCEEDED(r) && !borrowed++) {
+                char a[200], b[200]; adapter_name(ad, a, sizeof a); adapter_name(other, b, sizeof b);
+                hlog("video: %s nao tem monitor; usando o monitor de %s", a, b);
+            }
+        }
+        IUnknown_Release((IUnknown *)other);
+    }
+    IUnknown_Release((IUnknown *)fac);
+    return r;
+}
 static HRESULT WINAPI h_EnumOutputs(void *ad, UINT i, void **out) {
     HRESULT r = o_EnumOutputs(ad, i, out);
+    if (r == DXGI_ERROR_NOT_FOUND && i == 0 && out && o_EnumAdapters && cfg_int("Video", "BorrowMonitor", 1))
+        r = borrow_output(ad, out);
+    static int said;
+    if (said < 16 && i == 0) {
+        char a[200]; adapter_name(ad, a, sizeof a);
+        hlog("video: placa %s, monitor 0: %s", a, SUCCEEDED(r) ? "sim" : "nenhum"); said++;
+    }
     if (SUCCEEDED(r) && out && *out) hook_output(*out);
     return r;
 }
@@ -367,6 +406,7 @@ static HRESULT WINAPI h_CreateSwapChain(void *fac, IUnknown *dev, DXGI_SWAP_CHAI
 }
 static void hook_factory(void *f, int v1) {
     void **vt = *(void ***)f;
+    static int said; if (!said++) hlog("video: fabrica DXGI criada (%s)", v1 ? "DXGI 1.1" : "DXGI 1.0");
     if (vt[7] != (void *)h_EnumAdapters) { o_EnumAdapters = (EnumAdapters_t)vt[7]; put_ptr(&vt[7], (void *)h_EnumAdapters); }
     if (vt[10] != (void *)h_CreateSwapChain) { o_CreateSwapChain = (CreateSwapChain_t)vt[10]; put_ptr(&vt[10], (void *)h_CreateSwapChain); }
     if (v1 && vt[12] != (void *)h_EnumAdapters1) { o_EnumAdapters1 = (EnumAdapters_t)vt[12]; put_ptr(&vt[12], (void *)h_EnumAdapters1); }
