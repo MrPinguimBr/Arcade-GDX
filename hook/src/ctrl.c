@@ -37,12 +37,28 @@ void server_notify(const char *path) {
 //      posse = halfword em jogador+0x5D0 + (personagem*4 + cor)*2
 //   0x98C3D0 + 32*i (i<18): primeiro campo = ponteiro para lista de karts (termina em -1)
 //      posse = byte em jogador+0x760 + kart*8
-// jogador = *(0xEAEE5C). O jogo salva essas posses no cartão junto com o resto do progresso.
+// jogador = *(0xEAEE5C). Como o próprio jogo faz ao ler um QR code (0x7F3CB2): kart novo = contador
+// +0x760 = 1, marca "novo" +0x764 = 1 e o número do kart entra na lista de karts do jogador
+// (std::vector em jogador+0x273C, push_back em 0x47B310: edi = vetor, eax = &valor). É essa lista que
+// o jogo salva no cartão e mostra na escolha de kart: até a 1.0.14 só o contador era marcado e os karts
+// de QR não apareciam (#17). A lista é mexida no fio do jogo (depois do Present), nunca de outro fio.
 static uint8_t *ex;
 #define EVA(x) (ex + ((x) - 0x400000))
+static void kart_list_push(uint8_t *P, int32_t kart) {
+    void *vec = P + 0x273C, *fn = EVA(0x47B310);
+    int32_t v = kart; int32_t *pv = &v;
+    __asm__ volatile("call *%2" : "+a"(pv), "+D"(vec) : "b"(fn) : "ecx", "edx", "memory", "cc");
+}
+static int kart_in_list(uint8_t *P, int32_t kart) {
+    int32_t *b = *(int32_t **)(P + 0x273C), *e = *(int32_t **)(P + 0x2740);
+    if (!b && !e) return 0;                     // lista vazia (jogador novo)
+    if (!b || !e || e < b || e - b > 4096 || IsBadReadPtr(b, (e - b) * 4 + 1)) return -1;
+    for (int32_t *q = b; q < e; q++) if (*q == kart) return 1;
+    return 0;
+}
 static int grant_promo(void) {
     uint8_t *P = *(uint8_t**)EVA(0xEAEE5C);
-    if (!P || IsBadWritePtr(P, 0x800)) return 0;
+    if (!P || IsBadWritePtr(P, 0x2800)) return 0;
     int n = 0;
     for (int i = 0; i < 10; i++) {
         int32_t *e = (int32_t*)EVA(0x98C150 + 36 * i);
@@ -57,11 +73,23 @@ static int grant_promo(void) {
         for (int k = 0; k < 16 && list[k] != -1; k++) {
             int kart = list[k];
             if (kart < 0 || kart > 160) break;
+            int in = kart_in_list(P, kart);
+            if (in < 0) return n;               // lista ainda não montada
             uint8_t *f = P + 0x760 + kart * 8;
-            if (!*f) { *f = 1; n++; }
+            if (!*f) *f = 1;
+            if (!in) { f[4] = 1; kart_list_push(P, kart); n++; }
         }
     }
     return n;
+}
+// chamado depois de cada Present, no fio do jogo
+void promo_tick(void) {
+    static int k, on = -1;
+    if (++k % 30) return;
+    if (k % 300 == 0 || on < 0) on = cfg_int("Options", "PromoItems", 1);
+    if (!on) return;
+    int n = grant_promo();
+    if (n) { static int c; if (c++ < 20) hlog("itens de codigo promocional liberados (%d karts na lista do jogador)", n); }
 }
 // Configuração da máquina (menu de teste): settings = *(*(*(0xEC2A08)+0x190)+0x34)
 //   byte +0x1A = vendedora de cartões IC instalada. Sem vendedora o jogo não tenta vender cartão
@@ -79,9 +107,6 @@ static DWORD WINAPI promo_thread(LPVOID p) {
     for (;;) {
         Sleep(700);
         if (cfg_int("General", "DisableCardVender", 1)) no_card_vendor();
-        if (!cfg_int("Options", "PromoItems", 1)) continue;
-        int n = grant_promo();
-        if (n) { static int c; if (c++ < 20) hlog("itens de codigo promocional liberados (%d marcados)", n); }
     }
     return 0;
 }
@@ -150,6 +175,7 @@ extern void present_stub(void);
 volatile int g_novsync; static int g_fps;
 static LARGE_INTEGER pace_freq, pace_next;
 void __cdecl frame_pace(void) {
+    promo_tick();
     if (g_turbo || g_fps <= 0) return;
     LARGE_INTEGER now; QueryPerformanceCounter(&now);
     LONGLONG period = pace_freq.QuadPart / g_fps;
@@ -206,6 +232,7 @@ void options_apply(HMODULE exe) {
         timeBeginPeriod(1);
         hlog("video: limite de %d quadros por segundo, vsync %s", g_fps, g_novsync ? "desligado" : "ligado");
     }
+    if (!install_present()) hlog("Present NAO encontrado: limite de quadros e karts de QR desligados");
     g_skip_notice = cfg_int("Options", "SkipNotice", 1);
     {   uint8_t *at = EVA(0x7551F7);
         if (bytes_eq(at, "8B4640508BC6E8")) {

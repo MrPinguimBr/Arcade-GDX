@@ -11,6 +11,11 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.15: QR code karts
+- **The QR code karts now show up** ([#17](https://github.com/MrPinguimBr/Arcade-GDX/issues/17)). The promo option only
+  ticked the karts as owned, but the kart menu and the save read the player's kart list. The loader now adds them to
+  that list, the way the game does when a QR code is scanned, so they appear and are saved on your card.
+
 ### Fixed in 1.0.14: pixelated picture and controllers that stopped answering (Windows)
 - **Sharp picture again.** Since 1.0.10 the game ran in a borderless window by default, and the stretched 1360x768
   picture looked much more pixelated than before. Exclusive full screen is the default again (the graphics card
