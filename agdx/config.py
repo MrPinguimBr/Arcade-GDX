@@ -779,7 +779,7 @@ class MainWindow(QMainWindow):
             self.v_mode.addItem(tx(text), val)
         cur = self.cfg.get("Video", "Borderless", fallback="auto").strip().lower()
         self.v_mode.setCurrentIndex(max(0, self.v_mode.findData(cur)))
-        self.v_mode.setToolTip(tx("Windows. Automático = tela cheia exclusiva (imagem mais nítida); janela sem borda deixa o Alt+Tab mais rápido. No Linux o gamescope cuida disso."))
+        self.v_mode.setToolTip(tx("Windows. Automático = janela sem borda. Na tela cheia exclusiva as janelas de cartão e pausa não aparecem por cima do jogo (tela preta). No Linux o gamescope cuida disso."))
         vl.addWidget(self.v_limit, 0, 0, 1, 2); vl.addWidget(self.v_vsync, 1, 0, 1, 2)
         vl.addWidget(QLabel(tx("Modo de tela (Windows)")), 2, 0); vl.addWidget(self.v_mode, 2, 1)
         self.v_limit.toggled.connect(self.on_opt); self.v_vsync.toggled.connect(self.on_opt)

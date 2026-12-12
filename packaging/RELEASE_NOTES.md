@@ -11,6 +11,17 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.16: black screen after inserting a coin (Windows)
+- **Black screen after the coin** ([#18](https://github.com/MrPinguimBr/Arcade-GDX/issues/18)): 1.0.14 put the game back
+  in exclusive full screen, and the card window that opens after the coin can't show over it. The borderless window
+  is the default again. Since 1.0.12 the game is DPI aware, so the picture is no longer scaled twice: the pixelated
+  look reported with 1.0.10 came from that. Exclusive full screen stays in **Controls & Banapass → Video**, for
+  players who don't use the card and pause windows.
+- **"Could not find any compatible Direct3D devices" without a Direct3D 10 driver** ([#1](https://github.com/MrPinguimBr/Arcade-GDX/issues/1)):
+  in a virtual machine, over Remote Desktop or with Windows' basic display driver, the game now starts with WARP,
+  Windows' software renderer. It's slow, and `mkdxhook.log` says so: install the graphics card's driver.
+  `[Video] WarpFallback = 0` turns it off.
+
 ### Fixed in 1.0.15: QR code karts
 - **The QR code karts now show up** ([#17](https://github.com/MrPinguimBr/Arcade-GDX/issues/17)). The promo option only
   ticked the karts as owned, but the kart menu and the save read the player's kart list. The loader now adds them to

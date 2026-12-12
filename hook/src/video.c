@@ -7,13 +7,15 @@
 // The game draws with Direct3D 10 (DXGI swap chain); DXUT can also look at Direct3D 9. With
 // On Windows the loader always adds 1360x768 to the display modes Direct3D 9 and DXGI report, so DXUT
 // finds its mode (#1). Then, by [Video] Borderless:
-//   * auto (default) / 0: exclusive full screen, as the game asks. The graphics card scales the
-//     1360x768 picture to the monitor: the sharpest picture. If exclusive full screen fails, the game
-//     falls back to the borderless window.
-//   * 1: the device is created windowed, in a borderless window that covers the monitor. Direct3D
-//     stretches the 1360x768 picture to it (softer), and Alt+Tab is instant.
-// 1.0.10 to 1.0.13 made the borderless window the default; players found the picture much more
-// pixelated than before, so auto went back to exclusive full screen.
+//   * auto (default) / 1: the device is created windowed, in a borderless window that covers the
+//     monitor. Direct3D stretches the 1360x768 picture to it, Alt+Tab is instant, and the card and
+//     pause windows can show on top of the game.
+//   * 0: exclusive full screen, as the game asks; the graphics card scales the picture. The card and
+//     pause windows can't show over it (black screen until the window is answered, #18), so it is
+//     only for players who don't use them. If exclusive full screen fails, the borderless window is used.
+// 1.0.14 made exclusive full screen the default after a report of a pixelated picture with 1.0.10.
+// That picture came from 1.0.10 not being DPI aware (Windows scaled the window a second time), fixed
+// in 1.0.12; exclusive full screen hid the card window (#18), so 1.0.16 went back to borderless.
 // Under Wine (auto) nothing is changed: Wine and gamescope handle the mode by themselves.
 #define COBJMACROS
 #include "hook.h"
@@ -407,14 +409,32 @@ typedef HRESULT (WINAPI *D3D10Dev_t)(void *, UINT, HMODULE, UINT, UINT, void **)
 typedef HRESULT (WINAPI *D3D10Dev1_t)(void *, UINT, HMODULE, UINT, UINT, UINT, void **);
 static D3D10Dev_t o_D3D10CreateDevice;
 static D3D10Dev1_t o_D3D10CreateDevice1;
+// No Direct3D 10 graphics driver (a virtual machine, Remote Desktop, Windows' basic display driver):
+// the hardware device can't be made and DXUT says "Could not find any compatible Direct3D devices".
+// Then the device is made with WARP, Windows' software renderer (slow, but the game starts).
+#define DRV_HARDWARE 0
+#define DRV_WARP 5
+static int warp_used;
+static void warp_note(HRESULT r) {
+    if (!warp_used++) hlog("video: placa de video sem Direct3D 10 (0x%08lx); usando WARP, o renderizador de software "
+                           "do Windows (lento). Instale o driver da placa de video.", (unsigned long)r);
+}
 static HRESULT WINAPI h_D3D10CreateDevice(void *a, UINT t, HMODULE sw, UINT fl, UINT sdk, void **dev) {
     HRESULT r = o_D3D10CreateDevice(a, t, sw, fl, sdk, dev);
     static int n; if (n++ < 12) hlog("video: D3D10CreateDevice(tipo %u, flags %x) = 0x%08lx", t, fl, (unsigned long)r);
+    if (FAILED(r) && t == DRV_HARDWARE && cfg_int("Video", "WarpFallback", 1)) {
+        HRESULT w = o_D3D10CreateDevice(NULL, DRV_WARP, NULL, fl, sdk, dev);
+        if (SUCCEEDED(w)) { warp_note(r); return w; }
+    }
     return r;
 }
 static HRESULT WINAPI h_D3D10CreateDevice1(void *a, UINT t, HMODULE sw, UINT fl, UINT lvl, UINT sdk, void **dev) {
     HRESULT r = o_D3D10CreateDevice1(a, t, sw, fl, lvl, sdk, dev);
     static int n; if (n++ < 12) hlog("video: D3D10CreateDevice1(tipo %u, nivel %x) = 0x%08lx", t, lvl, (unsigned long)r);
+    if (FAILED(r) && t == DRV_HARDWARE && cfg_int("Video", "WarpFallback", 1)) {
+        HRESULT w = o_D3D10CreateDevice1(NULL, DRV_WARP, NULL, fl, lvl, sdk, dev);
+        if (SUCCEEDED(w)) { warp_note(r); return w; }
+    }
     return r;
 }
 static int (WINAPI *o_MessageBoxW)(HWND, LPCWSTR, LPCWSTR, UINT);
@@ -478,7 +498,7 @@ void video_hooks(HMODULE exe) {
     GetPrivateProfileStringA("Video", "Borderless", "auto", b, sizeof b, g_ini);
     int is_auto = !(b[0] >= '0' && b[0] <= '9');
     if (is_auto && running_on_wine()) return;   // Wine / gamescope handle the mode
-    g_borderless = !is_auto && atoi(b) != 0;
+    g_borderless = is_auto || atoi(b) != 0;
     // DPI aware: on a scaled monitor (4K at 200%...) Windows would otherwise draw the game at a
     // fraction of the screen (#10)
     {   HMODULE u = GetModuleHandleA("user32.dll");
