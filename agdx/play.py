@@ -69,25 +69,22 @@ def linux_cmd():
 
 
 def windows_drives():
-    """The game keeps its data on F: and G:. Maps them to DATA with subst (no administrator needed).
-
-    A letter that is already taken on the PC (a real drive, a card reader, another subst) is left as it
-    is: the loader then sends the game's paths on that letter to the folder, for the game only (#2).
-    Returns the letters mapped with subst (removed after the game) and the environment for the loader."""
-    made, env = [], {}
+    """The game keeps its data on F: and G:. On Windows the loader sends the game's paths on those letters
+    to folders in DATA, for the game only (MKDX_DRIVE_F / MKDX_DRIVE_G). No drive letter is ever mapped:
+    up to 1.0.11 a free-looking F: was mapped with subst, which hid a sleeping external disk on that
+    letter (#3). A mapping left by those versions is removed here."""
+    env = {}
+    try:
+        out = subprocess.run(["subst"], capture_output=True, text=True, creationflags=plat.NO_WINDOW).stdout
+    except OSError:
+        out = ""
     for letter, target in (("F", paths.SAVES_F), ("G", paths.SAVES_G)):
         os.makedirs(target, exist_ok=True)
         target = os.path.abspath(target)
-        out = subprocess.run(["subst"], capture_output=True, text=True, creationflags=plat.NO_WINDOW).stdout
         if f"{letter}:\\: => {target}".lower() in out.lower():
-            continue                                  # ours, left over from a run that didn't clean up
-        if not os.path.exists(letter + ":\\"):
-            r = subprocess.run(["subst", f"{letter}:", target], capture_output=True, creationflags=plat.NO_WINDOW)
-            if r.returncode == 0 and os.path.isdir(letter + ":\\"):
-                made.append(letter)
-                continue
-        env[f"MKDX_DRIVE_{letter}"] = target           # taken (or subst failed): redirected in the loader
-    return made, env
+            subprocess.run(["subst", f"{letter}:", "/D"], capture_output=True, creationflags=plat.NO_WINDOW)
+        env[f"MKDX_DRIVE_{letter}"] = target
+    return [], env
 
 
 def message(text):

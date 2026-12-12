@@ -116,11 +116,15 @@ release in case your system has none.
 
 Change them in **Controls & Banapass** (`ArcadeGDX --config`).
 
+PlayStation controllers (DualSense, DualShock 4) work like an Xbox pad without DS4Windows or Steam Input:
+Cross = A, Circle = B, Square = X, Triangle = Y, Options = Start, Create = Back.
+
 ## Banapass cards
 
 - Cards are JSON files in `recompdata/cards/`. Create, rename, delete, import and export them in
   **Controls & Banapass → Banapass**, or in the window that opens when the game asks for a card.
 - The game saves your progress **at the end of each race**. A race you quit halfway doesn't count.
+- A new Arcade GDX version in another folder copies the cards and saves of the one used last, if it has none yet.
 - Deleted cards go to `cards/lixeira/` (trash); quitting from the pause window keeps the last
   20 backups in `cards/backup/`.
 

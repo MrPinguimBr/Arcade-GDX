@@ -9,6 +9,30 @@
 Open **ArcadeGDX**, pick your game folder, press **Build**, then **Play**. Or install it from RecompLauncher.
 Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). See the README for everything else.
 
+### Fixed in 1.0.12
+- **"Could not find any compatible Direct3D devices" on Windows 11** ([#1](https://github.com/MrPinguimBr/Arcade-GDX/issues/1)):
+  the game asks for screen modes in the sRGB format first, and some drivers list none there. With no modes at all,
+  the game finds no usable graphics card. The loader now fills that list from the plain 8-bit format (or the desktop
+  size). `mkdxhook.log` now records what Direct3D 10 answers and the game's own error text.
+- **Drive F: disappeared and the game crashed while loading** ([#3](https://github.com/MrPinguimBr/Arcade-GDX/issues/3)):
+  on Windows, Arcade GDX no longer maps any drive letter. The game's F: and G: go to folders in the data folder for
+  the game only, so your own disks stay where they are. A mapping left by older versions is removed at start.
+- **PermissionError while starting** ([#14](https://github.com/MrPinguimBr/Arcade-GDX/issues/14)): the loader files are
+  only replaced when they changed, a locked file is renamed out of the way, and if that fails too you get a message
+  instead of a crash (close the game or check the antivirus).
+- **Cards and progress carry over to a new version** ([#12](https://github.com/MrPinguimBr/Arcade-GDX/issues/12)):
+  each release unpacks into its own folder. When the new one has no cards yet, the cards and saves of the folder
+  used last are copied in (the old folder stays untouched).
+- **PlayStation controllers** (DualSense, DualSense Edge, DualShock 4) work in the game without DS4Windows or Steam
+  Input: Cross = A, Circle = B, Square = X, Triangle = Y, Options = START, Create = BACK. They also move through the
+  card picker and pause screen.
+- **Wheels** (G29, G920, G923 and other joysticks) move through the card picker and pause screen with their D-pad
+  and buttons on Windows and Linux ([#10](https://github.com/MrPinguimBr/Arcade-GDX/issues/10)).
+- **4K and scaled screens on Windows** ([#10](https://github.com/MrPinguimBr/Arcade-GDX/issues/10)): the game is DPI
+  aware and keeps drawing at 1360x768 stretched to the screen, instead of a small picture in a corner.
+- **Steam Deck / no Wine installed** ([#11](https://github.com/MrPinguimBr/Arcade-GDX/issues/11)): when `wine` isn't
+  installed, a GE-Proton or Proton from Steam is used. `ARCADEGDX_WINE` can point to any wine.
+
 ### Fixed in 1.0.11: game too fast on 120/144 Hz monitors
 - The game moves one step per frame, like the cabinet at 60 Hz, so on a 144 Hz monitor it ran 2.4x
   too fast ([#8](https://github.com/MrPinguimBr/Arcade-GDX/issues/8)). The loader now holds it at

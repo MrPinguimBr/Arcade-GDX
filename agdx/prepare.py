@@ -318,15 +318,41 @@ def refresh_patched(source, copy_set):
     shutil.rmtree(paths.BACKUP, ignore_errors=True)
 
 
+def same_file(a, b):
+    if os.path.getsize(a) != os.path.getsize(b):
+        return False
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        return fa.read() == fb.read()
+
+
 def install_loader():
     for n in ("bngrw.dll", "mkdxinput.exe"):
         src = paths.hook_file(n)
         if not os.path.exists(src):
             raise Fail(f"The release is missing hook/{n}. Download Arcade GDX again.")
         dst = os.path.join(paths.GAME, n)
-        if os.path.lexists(dst):
-            os.remove(dst)
-        shutil.copy2(src, dst)
+        if not os.path.islink(dst) and os.path.isfile(dst) and same_file(src, dst):
+            continue                    # already this version: nothing to replace (#14)
+        try:
+            if os.path.lexists(dst):
+                try:
+                    os.remove(dst)
+                except PermissionError:
+                    # Windows keeps a running or scanned file locked, but lets it be renamed
+                    old = dst + ".old"
+                    if os.path.lexists(old):
+                        os.remove(old)
+                    os.replace(dst, old)
+            shutil.copy2(src, dst)
+        except PermissionError:
+            raise Fail(f"Could not replace {n} in the game folder: the file is in use. Close the game (and "
+                       f"mkdxinput.exe in Task Manager) and try again. If it keeps happening, your antivirus may be "
+                       f"locking the file: add the Arcade GDX folder to its exclusions.")
+    for n in ("bngrw.dll.old", "mkdxinput.exe.old"):
+        try:
+            os.remove(os.path.join(paths.GAME, n))
+        except OSError:
+            pass
     default = paths.hook_file("mkdxhook.ini")
     if not os.path.exists(paths.INI):
         shutil.copy2(default, paths.INI)
@@ -400,7 +426,9 @@ def setup_prefix(lo, hi):
     missing = [t for t in ("wine", "wineserver") if not shutil.which(t)]
     if missing:
         raise Fail("Wine is not installed. Install it (Arch/CachyOS: sudo pacman -S wine · "
-                   "Ubuntu/Debian: sudo apt install wine · Fedora: sudo dnf install wine), then build again.")
+                   "Ubuntu/Debian: sudo apt install wine · Fedora: sudo dnf install wine), or install GE-Proton / Proton "
+                   "from Steam (it is used when no Wine is installed), or set ARCADEGDX_WINE to a wine binary. "
+                   "Then build again.")
     wt = winetricks_cmd()
     if not wt:
         raise Fail("winetricks is missing. Install it (sudo pacman -S winetricks / sudo apt install winetricks).")

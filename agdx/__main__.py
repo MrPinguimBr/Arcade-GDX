@@ -96,6 +96,10 @@ def main(argv=None):
 
     from . import paths
     os.makedirs(paths.DATA, exist_ok=True)
+    if not os.environ.get("MKDX_GAME"):
+        moved = paths.carry_over()
+        if moved:
+            print(f"Cards and saves copied from the previous Arcade GDX folder: {moved}")
     lang = _pop_all(argv, "--lang")
     if _pop(argv, "--prepare"):
         from . import prepare

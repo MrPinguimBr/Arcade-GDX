@@ -38,7 +38,8 @@ static int nbinds[A_COUNT];
 static int ch_steer, ch_gas, ch_brake, deadzone_pct, steer_sens, only_focus, inv_gas, inv_brake;
 static int map_byte[A_COUNT], map_bit[A_COUNT];
 static FILETIME ini_time;
-static CRITICAL_SECTION cfg_cs; static int cfg_cs_init;
+static CRITICAL_SECTION cfg_cs; static int sony_pads = -1;
+static int cfg_cs_init;
 
 int cfg_int(const char *sec, const char *key, int def) { return GetPrivateProfileIntA(sec, key, def, g_ini); }
 
@@ -133,6 +134,7 @@ void config_load(void) {
     if (!cfg_cs_init) { InitializeCriticalSection(&cfg_cs); cfg_cs_init = 1; }
     EnterCriticalSection(&cfg_cs);
     load_bindings();
+    sony_pads = -1;
     ch_steer = cfg_int("Analog", "SteerChannel", 0);
     ch_gas = cfg_int("Analog", "GasChannel", 1);
     ch_brake = cfg_int("Analog", "BrakeChannel", 2);
@@ -217,6 +219,65 @@ static float joy_axis(int id, int k) { // -1..1
 // ---------------------------------------------------------------- avaliação
 static XST pads_st[4]; static int pads_ok[4];
 
+// PlayStation controllers (DualSense, DualSense Edge, DualShock 4) aren't XInput pads: Windows only
+// sees them as plain joysticks. Without DS4Windows or Steam Input nothing answered on PAD:... bindings.
+// Here a Sony joystick fills a free pad slot with its buttons laid out the Xbox way (Cross = A,
+// Circle = B, Square = X, Triangle = Y, Create = BACK, Options = START), so the default bindings work.
+// Only used when no XInput pad is connected (with Steam Input or DS4Windows the same controller
+// already shows up as an XInput pad), and [General] PlayStationPads=0 turns it off.
+static int is_sony(const joy_t *j) {
+    if (j->caps.wMid != 0x054C) return 0;
+    switch (j->caps.wPid) {
+    case 0x05C4: case 0x09CC: case 0x0BA0:     // DualShock 4 (two models, USB adapter)
+    case 0x0CE6: case 0x0DF2:                   // DualSense, DualSense Edge
+        return 1;
+    }
+    return 0;
+}
+static short sony_stick(int id, int k, int flip) {
+    float v = joy_axis(id, k) * (flip ? -1.f : 1.f);
+    return (short)(v * 32767.f);
+}
+static BYTE sony_trigger(int id, int k) {
+    float v = (joy_axis(id, k) + 1.f) / 2.f;
+    return (BYTE)(v * 255.f + .5f);
+}
+static void sony_fill(void) {
+    if (sony_pads < 0) sony_pads = cfg_int("General", "PlayStationPads", 1);
+    if (!sony_pads) return;
+    for (int u = 0; u < 4; u++) if (pads_ok[u]) return;
+    int slot = 0;
+    for (int id = 0; id < 16 && slot < 4; id++) {
+        joy_poll(id);
+        joy_t *j = &joys[id];
+        if (j->ok != 1 || !is_sony(j)) continue;
+        static const WORD btn[14] = { 0x4000, 0x1000, 0x2000, 0x8000, 0x100, 0x200, 0, 0, 0x20, 0x10, 0x40, 0x80, 0, 0 };
+        XST *x = &pads_st[slot];
+        memset(x, 0, sizeof *x);
+        WORD w = 0;
+        for (int k = 0; k < 14; k++) if ((j->st.dwButtons >> k) & 1) w |= btn[k];
+        DWORD p = j->st.dwPOV;
+        if (p != JOY_POVCENTERED && p <= 36000) {
+            if (p >= 31500 || p <= 4500) w |= 1;
+            if (p >= 13500 && p <= 22500) w |= 2;
+            if (p >= 22500 && p <= 31500) w |= 4;
+            if (p >= 4500 && p <= 13500) w |= 8;
+        }
+        x->Gamepad.wButtons = w;
+        x->Gamepad.sThumbLX = sony_stick(id, 0, 0);
+        x->Gamepad.sThumbLY = sony_stick(id, 1, 1);
+        x->Gamepad.sThumbRX = sony_stick(id, 2, 0);
+        x->Gamepad.sThumbRY = sony_stick(id, 3, 1);
+        x->Gamepad.bLeftTrigger = sony_trigger(id, 4);
+        x->Gamepad.bRightTrigger = sony_trigger(id, 5);
+        pads_ok[slot] = 1;
+        static int said;
+        if (!said++) hlog("entrada: controle PlayStation (%04x:%04x, joystick %d) usado como PAD%d",
+                          j->caps.wMid, j->caps.wPid, id, slot + 1);
+        slot++;
+    }
+}
+
 static float pad_axis(const XST *x, int k) {
     switch (k) {
     case 0: return x->Gamepad.sThumbLX / 32767.f;
@@ -300,6 +361,7 @@ void input_poll(input_state *s) {
     EnterCriticalSection(&cfg_cs);
     static int kb_steer; // posição do volante pelo teclado (-32767..32767)
     for (int u = 0; u < 4; u++) pads_ok[u] = pXInputGetState && pXInputGetState(u, &pads_st[u]) == 0;
+    sony_fill();
     int fg = only_focus ? foreground() : 1;
     float val[A_COUNT] = {0}; float steer_full = 0; int has_full = 0;
     for (int a = 0; a < A_COUNT; a++) {

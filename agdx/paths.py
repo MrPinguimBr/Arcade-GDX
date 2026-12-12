@@ -13,7 +13,7 @@ import os
 import sys
 
 APP = "Arcade GDX"
-VERSION = "1.0.11"
+VERSION = "1.0.12"
 GAME_EXE = "MK_AGP3_FINAL.exe"
 # MK_AGP3_FINAL.exe of Mario Kart Arcade GP DX 1.18.16 (JPN, 2018-12-18): the only build the loader knows
 GAME_MD5 = "d37248b8711df6a92e04acef8f59a874"
@@ -68,6 +68,46 @@ SAVES_G = os.path.join(DATA, "saves", "G")
 BUILD_MARK = os.path.join(GAME, ".arcadegdx-build")
 
 
+def _user_dir():
+    if WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "ArcadeGDX")
+
+
+def carry_over():
+    """Each release unpacks into its own folder with its own recompdata, so a new version started
+    with no cards and no game progress (#12). The data folder in use is noted in the user's folder;
+    when this one has no cards yet, the cards and saves of the last one are copied in (the old folder
+    is left untouched). Returns the folder copied from, or None."""
+    import shutil
+    note = os.path.join(_user_dir(), "last-data.txt")
+    try:
+        last = open(note, encoding="utf-8").read().strip()
+    except OSError:
+        last = ""
+    moved = None
+    try:
+        empty = not (os.path.isdir(CARDS) and any(n.endswith(".json") for n in os.listdir(CARDS)))
+        if (empty and last and os.path.normcase(os.path.abspath(last)) != os.path.normcase(DATA)
+                and os.path.isdir(os.path.join(last, "cards"))
+                and any(n.endswith(".json") for n in os.listdir(os.path.join(last, "cards")))):
+            shutil.copytree(os.path.join(last, "cards"), CARDS, dirs_exist_ok=True)
+            if not os.path.isdir(os.path.join(DATA, "saves")) and os.path.isdir(os.path.join(last, "saves")):
+                shutil.copytree(os.path.join(last, "saves"), os.path.join(DATA, "saves"))
+            moved = last
+    except OSError:
+        pass
+    try:
+        os.makedirs(os.path.dirname(note), exist_ok=True)
+        with open(note, "w", encoding="utf-8") as f:
+            f.write(DATA)
+    except OSError:
+        pass
+    return moved
+
+
 def hook_file(name):
     """The loader's files: release/hook/<name>, or hook/out/<name> in a source checkout."""
     for d in (os.path.join(INSTALL, "hook"), os.path.join(INSTALL, "hook", "out")):
@@ -103,6 +143,40 @@ def child_env(extra=None):
     if extra:
         env.update(extra)
     return env
+
+
+def _proton_wine():
+    """Folder with a 'wine' to use when none is installed: ARCADEGDX_WINE, or a Proton from Steam
+    (GE-Proton in compatibilitytools.d first, then Valve's Proton). The Steam Deck has no system Wine (#11)."""
+    import glob
+    import shutil
+    v = os.environ.get("ARCADEGDX_WINE")
+    if v:
+        v = os.path.expanduser(v)
+        return os.path.dirname(v) if os.path.isfile(v) else v
+    if WINDOWS or shutil.which("wine"):
+        return None
+    home = os.path.expanduser("~")
+    roots = [os.path.join(home, p) for p in (".steam/root", ".steam/steam", ".local/share/Steam",
+                                             ".var/app/com.valvesoftware.Steam/data/Steam")]
+    found = []
+    for r in roots:
+        found += sorted(glob.glob(os.path.join(r, "compatibilitytools.d", "*", "files", "bin", "wine")), reverse=True)
+    for r in roots:
+        found += sorted(glob.glob(os.path.join(r, "steamapps", "common", "Proton*", "files", "bin", "wine")), reverse=True)
+        found += sorted(glob.glob(os.path.join(r, "steamapps", "common", "Proton*", "dist", "bin", "wine")), reverse=True)
+    for w in found:
+        if os.access(w, os.X_OK):
+            return os.path.dirname(w)
+    return None
+
+
+WINE_BIN = _proton_wine()
+if WINE_BIN:
+    # every 'wine' / 'wineserver' / 'wineboot' Arcade GDX and winetricks run comes from there
+    os.environ["PATH"] = WINE_BIN + os.pathsep + os.environ.get("PATH", "")
+    os.environ.setdefault("WINE", os.path.join(WINE_BIN, "wine"))
+    os.environ.setdefault("WINESERVER", os.path.join(WINE_BIN, "wineserver"))
 
 
 def wine_env(extra=None):

@@ -205,33 +205,69 @@ static SetFullscreen_t o_SetFullscreenState;
 static D3D10DevSwap_t o_D3D10CreateDeviceAndSwapChain;
 static D3D10DevSwap1_t o_D3D10CreateDeviceAndSwapChain1;
 
-static HRESULT WINAPI h_GetDisplayModeList(void *out, DXGI_FORMAT f, UINT flags, UINT *num, DXGI_MODE_DESC *d) {
-    UINT n = 0;
-    if (!num || FAILED(o_GetDisplayModeList(out, f, flags, &n, NULL)) || !n)
-        return o_GetDisplayModeList(out, f, flags, num, d);
-    DXGI_MODE_DESC *all = calloc(n, sizeof *all);
-    if (!all || FAILED(o_GetDisplayModeList(out, f, flags, &n, all)) || !n) {
-        free(all); return o_GetDisplayModeList(out, f, flags, num, d);
+// Builds the list the game sees: what the monitor lists for that format; when it lists none (some
+// Windows 11 drivers give no modes for R8G8B8A8_UNORM_SRGB, the format the game asks for first),
+// the modes of a plain 8-bit format with the format rewritten, or else the desktop size; plus
+// 1360x768 when it's missing. DXUT finds "no compatible devices" when every list is empty (#1).
+static int mode_list(void *out, DXGI_FORMAT f, UINT flags, DXGI_MODE_DESC **res) {
+    static const DXGI_FORMAT alt[] = { DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM,
+                                       DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB };
+    int eight = f == DXGI_FORMAT_R8G8B8A8_UNORM || f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
+                f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+    UINT n = 0; DXGI_MODE_DESC *all = NULL; const char *from = "monitor";
+    for (int k = -1; k < 4 && !n; k++) {
+        DXGI_FORMAT q = k < 0 ? f : alt[k];
+        if (k >= 0 && (!eight || q == f)) continue;
+        UINT c = 0;
+        if (FAILED(o_GetDisplayModeList(out, q, flags, &c, NULL)) || !c) continue;
+        all = calloc(c + 1, sizeof *all);
+        if (!all) return -1;
+        if (FAILED(o_GetDisplayModeList(out, q, flags, &c, all)) || !c) { free(all); all = NULL; continue; }
+        for (UINT i = 0; i < c; i++) all[i].Format = f;
+        n = c; if (k >= 0) from = "outro formato";
     }
+    if (!n && eight) {                              // nothing at all: the desktop size, at 60 Hz
+        DXGI_OUTPUT_DESC od; memset(&od, 0, sizeof od);
+        typedef HRESULT (WINAPI *GetDesc_t)(void *, DXGI_OUTPUT_DESC *);
+        if (SUCCEEDED(((GetDesc_t)(*(void ***)out)[7])(out, &od))) {
+            all = calloc(2, sizeof *all);
+            if (!all) return -1;
+            all[0].Width = od.DesktopCoordinates.right - od.DesktopCoordinates.left;
+            all[0].Height = od.DesktopCoordinates.bottom - od.DesktopCoordinates.top;
+            all[0].RefreshRate.Numerator = 60; all[0].RefreshRate.Denominator = 1; all[0].Format = f;
+            n = 1; from = "area de trabalho";
+        }
+    }
+    if (!n) return -1;
     int has = 0, pick = n - 1;
     for (UINT i = 0; i < n; i++) {
         if (all[i].Width == GAME_W && all[i].Height == GAME_H) has = 1;
         if (all[i].RefreshRate.Denominator && all[i].RefreshRate.Numerator / all[i].RefreshRate.Denominator == 60) pick = i;
     }
-    if (has) { free(all); return o_GetDisplayModeList(out, f, flags, num, d); }
-    static int said;
-    if (!said++) hlog("video: o monitor nao tem %dx%d (DXGI); o modo foi acrescentado", GAME_W, GAME_H);
+    if (!has) {
+        all[n] = all[pick]; all[n].Width = GAME_W; all[n].Height = GAME_H;
+        if (!all[n].RefreshRate.Denominator) { all[n].RefreshRate.Numerator = 60; all[n].RefreshRate.Denominator = 1; }
+        n++;
+    }
+    static int said[128];
+    if ((unsigned)f < 128 && !said[f]++)
+        hlog("video: modos DXGI do formato %d: %u (%s%s)", (int)f, n, from, has ? "" : ", 1360x768 acrescentado");
+    *res = all;
+    return (int)n;
+}
+
+static HRESULT WINAPI h_GetDisplayModeList(void *out, DXGI_FORMAT f, UINT flags, UINT *num, DXGI_MODE_DESC *d) {
+    if (!num) return o_GetDisplayModeList(out, f, flags, num, d);
+    DXGI_MODE_DESC *all = NULL;
+    int n = mode_list(out, f, flags, &all);
+    if (n < 0) return o_GetDisplayModeList(out, f, flags, num, d);
     HRESULT r = S_OK;
     if (d) {
-        UINT room = *num, k = room < n ? room : n;
+        UINT k = *num < (UINT)n ? *num : (UINT)n;
         memcpy(d, all, k * sizeof *d);
-        if (room > n) {
-            d[n] = all[pick];
-            d[n].Width = GAME_W; d[n].Height = GAME_H;
-            if (!d[n].RefreshRate.Denominator) { d[n].RefreshRate.Numerator = 60; d[n].RefreshRate.Denominator = 1; }
-            *num = n + 1;
-        } else { *num = k; r = DXGI_ERROR_MORE_DATA; }
-    } else *num = n + 1;
+        if (k < (UINT)n) r = DXGI_ERROR_MORE_DATA;
+        *num = k;
+    } else *num = (UINT)n;
     free(all);
     return r;
 }
@@ -267,10 +303,18 @@ static HRESULT WINAPI h_SetFullscreenState(void *sc, BOOL fs, void *target) {
     if (fs) { static int said; if (!said++) hlog("video: pedido de tela cheia exclusiva ignorado (janela sem borda)"); return S_OK; }
     return o_SetFullscreenState(sc, fs, target);
 }
+// The back buffer stays 1360x768 and DXGI stretches it to the window. DXUT resizes it to the window's
+// size on WM_SIZE, but the game keeps drawing a 1360x768 picture in the corner of it (#10).
+typedef HRESULT (WINAPI *ResizeBuffers_t)(void *, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+static ResizeBuffers_t o_ResizeBuffers;
+static HRESULT WINAPI h_ResizeBuffers(void *sc, UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT fl) {
+    return o_ResizeBuffers(sc, n, GAME_W, GAME_H, f, fl);
+}
 static void hook_swapchain(void *sc) {
     void **vt = *(void ***)sc;
     if (vt[10] == (void *)h_SetFullscreenState) return;
     o_SetFullscreenState = (SetFullscreen_t)vt[10]; put_ptr(&vt[10], (void *)h_SetFullscreenState);
+    o_ResizeBuffers = (ResizeBuffers_t)vt[13]; put_ptr(&vt[13], (void *)h_ResizeBuffers);
 }
 static void sc_windowed(DXGI_SWAP_CHAIN_DESC *d) {
     if (!d) return;
@@ -323,6 +367,27 @@ static HRESULT WINAPI h_D3D10CreateDeviceAndSwapChain1(void *a, UINT t, HMODULE 
     return r;
 }
 
+// Diagnostico (#1): o que o Direct3D 10 responde na enumeracao do DXUT, e as placas e monitores.
+typedef HRESULT (WINAPI *D3D10Dev_t)(void *, UINT, HMODULE, UINT, UINT, void **);
+typedef HRESULT (WINAPI *D3D10Dev1_t)(void *, UINT, HMODULE, UINT, UINT, UINT, void **);
+static D3D10Dev_t o_D3D10CreateDevice;
+static D3D10Dev1_t o_D3D10CreateDevice1;
+static HRESULT WINAPI h_D3D10CreateDevice(void *a, UINT t, HMODULE sw, UINT fl, UINT sdk, void **dev) {
+    HRESULT r = o_D3D10CreateDevice(a, t, sw, fl, sdk, dev);
+    static int n; if (n++ < 12) hlog("video: D3D10CreateDevice(tipo %u, flags %x) = 0x%08lx", t, fl, (unsigned long)r);
+    return r;
+}
+static HRESULT WINAPI h_D3D10CreateDevice1(void *a, UINT t, HMODULE sw, UINT fl, UINT lvl, UINT sdk, void **dev) {
+    HRESULT r = o_D3D10CreateDevice1(a, t, sw, fl, lvl, sdk, dev);
+    static int n; if (n++ < 12) hlog("video: D3D10CreateDevice1(tipo %u, nivel %x) = 0x%08lx", t, lvl, (unsigned long)r);
+    return r;
+}
+static int (WINAPI *o_MessageBoxW)(HWND, LPCWSTR, LPCWSTR, UINT);
+static int WINAPI h_MessageBoxW(HWND w, LPCWSTR text, LPCWSTR cap, UINT fl) {
+    hlog("mensagem do jogo: %ls", text ? text : L"");
+    return o_MessageBoxW(w, text, cap, fl);
+}
+
 static FARPROC (WINAPI *o_GetProcAddress)(HMODULE, LPCSTR);
 static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
     FARPROC p = o_GetProcAddress(m, name);
@@ -332,6 +397,8 @@ static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
     WRAP(CreateDXGIFactory1, CreateFactory_t)
     WRAP(D3D10CreateDeviceAndSwapChain, D3D10DevSwap_t)
     WRAP(D3D10CreateDeviceAndSwapChain1, D3D10DevSwap1_t)
+    WRAP(D3D10CreateDevice, D3D10Dev_t)
+    WRAP(D3D10CreateDevice1, D3D10Dev1_t)
 #undef WRAP
     return p;
 }
@@ -371,10 +438,18 @@ static int running_on_wine(void) {
 }
 
 void video_hooks(HMODULE exe) {
+    iat_hook_quiet(exe, "USER32.dll", "MessageBoxW", (void *)h_MessageBoxW, (void **)&o_MessageBoxW);
     char b[16];
     GetPrivateProfileStringA("Video", "Borderless", "auto", b, sizeof b, g_ini);
     int v = (b[0] >= '0' && b[0] <= '9') ? atoi(b) : (running_on_wine() ? 0 : 1);   // auto
     if (!v) return;
+    // DPI aware: on a scaled monitor (4K at 200%...) Windows would otherwise draw the game at a
+    // fraction of the screen (#10)
+    {   HMODULE u = GetModuleHandleA("user32.dll");
+        BOOL (WINAPI *ctx)(HANDLE) = u ? (void *)GetProcAddress(u, "SetProcessDpiAwarenessContext") : NULL;
+        BOOL (WINAPI *old)(void) = u ? (void *)GetProcAddress(u, "SetProcessDPIAware") : NULL;
+        if (!(ctx && (ctx((HANDLE)-4) || ctx((HANDLE)-3))) && old) old();
+    }
     int d9 = iat_hook_quiet(exe, "d3d9.dll", "Direct3DCreate9Ex", (void *)h_Direct3DCreate9Ex, (void **)&o_Direct3DCreate9Ex);
     // Direct3D 10: through GetProcAddress (DXUT) and, if the exe imports them, directly
     int gp = iat_hook_quiet(exe, "KERNEL32.dll", "GetProcAddress", (void *)h_GetProcAddress, (void **)&o_GetProcAddress);
