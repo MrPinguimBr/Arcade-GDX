@@ -134,15 +134,76 @@ static void to_windowed(D3DPRESENT_PARAMETERS *pp, HWND focus) {
     else if (focus) game_wnd = focus;
 }
 
+// [Video] KeepAspect (default 1): on a monitor that isn't 16:9 (21:9, 32:9, 16:10...) the window is
+// the largest 16:9 rectangle in the middle of the monitor and a black window fills the rest, instead
+// of the picture stretched to the whole monitor (#33). The windows are never "always on top": the
+// game asked for that and Alt+Tab couldn't get past it (#33).
+static int g_keep_aspect = 1;
+static HWND g_backdrop;
+static void game_rect(HMONITOR mon, RECT *r) {
+    MONITORINFO mi = { sizeof mi };
+    if (!GetMonitorInfoA(mon, &mi)) { SetRect(r, 0, 0, GAME_W, GAME_H); return; }
+    *r = mi.rcMonitor;
+    int mw = r->right - r->left, mh = r->bottom - r->top;
+    if (!g_keep_aspect || mw <= 0 || mh <= 0) return;
+    double a = (double)mw / mh, g = (double)GAME_W / GAME_H;
+    if (a > g * 1.02) {                      // wider: bars left and right
+        int w = (int)(mh * g + 0.5);
+        r->left += (mw - w) / 2; r->right = r->left + w;
+    } else if (a < g / 1.02) {               // taller: bars top and bottom
+        int h = (int)(mw / g + 0.5);
+        r->top += (mh - h) / 2; r->bottom = r->top + h;
+    }
+}
+static LRESULT CALLBACK backdrop_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (m == WM_LBUTTONDOWN && game_wnd) SetForegroundWindow(game_wnd);
+    return DefWindowProcA(w, m, wp, lp);
+}
+static DWORD WINAPI backdrop_thread(LPVOID p) {
+    (void)p;
+    WNDCLASSA wc = { 0 };
+    wc.lpfnWndProc = backdrop_proc; wc.hInstance = GetModuleHandleA(NULL);
+    wc.hbrBackground = CreateSolidBrush(RGB(0, 0, 0)); wc.lpszClassName = "ArcadeGDXBackdrop";
+    wc.hCursor = LoadCursorA(NULL, (LPCSTR)IDC_ARROW);
+    RegisterClassA(&wc);
+    g_backdrop = CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName, "", WS_POPUP,
+                                 0, 0, 1, 1, NULL, NULL, wc.hInstance, NULL);
+    for (;;) {
+        MSG msg;
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+        HWND gw = game_wnd;
+        int want = 0;
+        RECT gr, mr;
+        if (gw && g_borderless && IsWindowVisible(gw) && !IsIconic(gw) && GetForegroundWindow() == gw) {
+            MONITORINFO mi = { sizeof mi };
+            game_rect(MonitorFromWindow(gw, MONITOR_DEFAULTTOPRIMARY), &gr);
+            if (GetMonitorInfoA(MonitorFromWindow(gw, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+                mr = mi.rcMonitor;
+                want = !EqualRect(&gr, &mr);
+            }
+        }
+        if (want) {
+            SetWindowPos(g_backdrop, gw, mr.left, mr.top, mr.right - mr.left, mr.bottom - mr.top,
+                         SWP_NOACTIVATE | (IsWindowVisible(g_backdrop) ? 0 : SWP_SHOWWINDOW));
+        } else if (IsWindowVisible(g_backdrop)) {
+            ShowWindow(g_backdrop, SW_HIDE);
+        }
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 250, QS_ALLINPUT);
+    }
+    return 0;
+}
+
 static void cover_monitor(void) {
     if (!game_wnd || !g_borderless) return;
-    MONITORINFO mi = { sizeof mi };
-    if (!GetMonitorInfoA(MonitorFromWindow(game_wnd, MONITOR_DEFAULTTOPRIMARY), &mi)) return;
+    RECT r;
+    game_rect(MonitorFromWindow(game_wnd, MONITOR_DEFAULTTOPRIMARY), &r);
     SetWindowLongA(game_wnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
     SetWindowLongA(game_wnd, GWL_EXSTYLE, 0);
-    SetWindowPos(game_wnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
-                 mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
+    SetWindowPos(game_wnd, HWND_NOTOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,
                  SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    static int started;
+    if (g_keep_aspect && !started++) CloseHandle(CreateThread(NULL, 0, backdrop_thread, NULL, 0, NULL));
 }
 
 static HRESULT WINAPI h_Reset(IDirect3DDevice9 *dev, D3DPRESENT_PARAMETERS *pp) {
@@ -501,15 +562,27 @@ static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
 // The borderless window keeps covering the monitor when the game moves or resizes its window.
 static BOOL (WINAPI *o_SetWindowPos)(HWND, HWND, int, int, int, int, UINT);
 static BOOL WINAPI h_SetWindowPos(HWND w, HWND after, int x, int y, int cx, int cy, UINT fl) {
-    if (g_borderless && w && w == game_wnd && !(fl & SWP_NOSIZE)) {
-        MONITORINFO mi = { sizeof mi };
-        if (GetMonitorInfoA(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &mi)) {
-            x = mi.rcMonitor.left; y = mi.rcMonitor.top;
-            cx = mi.rcMonitor.right - mi.rcMonitor.left; cy = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    if (g_borderless && w && w == game_wnd) {
+        if (after == HWND_TOPMOST) after = HWND_NOTOPMOST;    // never always-on-top (#33)
+        if (!(fl & SWP_NOSIZE)) {
+            RECT r;
+            game_rect(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &r);
+            x = r.left; y = r.top; cx = r.right - r.left; cy = r.bottom - r.top;
             fl &= ~SWP_NOMOVE;
         }
     }
     return o_SetWindowPos(w, after, x, y, cx, cy, fl);
+}
+// DXUT marks its full-screen window WS_EX_TOPMOST: keep that bit off the borderless window (#33)
+static LONG (WINAPI *o_SetWindowLongW)(HWND, int, LONG);
+static LONG WINAPI h_SetWindowLongW(HWND w, int i, LONG v) {
+    if (g_borderless && w && w == game_wnd && i == GWL_EXSTYLE) v &= ~WS_EX_TOPMOST;
+    return o_SetWindowLongW(w, i, v);
+}
+static LONG (WINAPI *o_SetWindowLongA)(HWND, int, LONG);
+static LONG WINAPI h_SetWindowLongA(HWND w, int i, LONG v) {
+    if (g_borderless && w && w == game_wnd && i == GWL_EXSTYLE) v &= ~WS_EX_TOPMOST;
+    return o_SetWindowLongA(w, i, v);
 }
 
 static HRESULT WINAPI h_Direct3DCreate9Ex(UINT sdk, IDirect3D9Ex **out) {
@@ -539,6 +612,7 @@ void video_hooks(HMODULE exe) {
     int is_auto = !(b[0] >= '0' && b[0] <= '9');
     if (is_auto && running_on_wine()) return;   // Wine / gamescope handle the mode
     g_borderless = is_auto || atoi(b) != 0;
+    g_keep_aspect = GetPrivateProfileIntA("Video", "KeepAspect", 1, g_ini) != 0;
     // DPI aware: on a scaled monitor (4K at 200%...) Windows would otherwise draw the game at a
     // fraction of the screen (#10)
     {   HMODULE u = GetModuleHandleA("user32.dll");
@@ -556,6 +630,8 @@ void video_hooks(HMODULE exe) {
     iat_hook_quiet(exe, "d3d10_1.dll", "D3D10CreateDeviceAndSwapChain1", (void *)h_D3D10CreateDeviceAndSwapChain1,
                    (void **)&o_D3D10CreateDeviceAndSwapChain1);
     iat_hook_quiet(exe, "USER32.dll", "SetWindowPos", (void *)h_SetWindowPos, (void **)&o_SetWindowPos);
+    iat_hook_quiet(exe, "USER32.dll", "SetWindowLongW", (void *)h_SetWindowLongW, (void **)&o_SetWindowLongW);
+    iat_hook_quiet(exe, "USER32.dll", "SetWindowLongA", (void *)h_SetWindowLongA, (void **)&o_SetWindowLongA);
     hlog("video: modo 1360x768 garantido, %s (Direct3D 9 %s, Direct3D 10 %s)",
          g_borderless ? "tela cheia em janela sem borda" : "tela cheia exclusiva",
          d9 ? "sim" : "nao importado", gp ? "sim" : "GetProcAddress nao importado");

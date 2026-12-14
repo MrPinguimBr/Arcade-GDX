@@ -11,6 +11,23 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.19: unlocks and Grand Prix progress are kept
+- **Characters, skins and Grand Prix cups/trophies were lost after each credit** ([#36](https://github.com/MrPinguimBr/Arcade-GDX/issues/36)):
+  at the end of a credit the game only sends what it got in that credit, and the server must add it to what the card
+  already had. Karts were kept since 1.0.13; characters, colours and special costumes now are too (as in PR #32), and
+  each cup's result is kept (cc, cup, mirror, best place, won) and sent back when the card is read.
+- **QR code items**: the promo option now also gives the QR characters, their colours and the special costumes, the way
+  the game's own QR reader does, and puts them in the lists the game saves. With more than one character the kart
+  select shows the full kart list, QR karts included ([#17](https://github.com/MrPinguimBr/Arcade-GDX/issues/17)).
+- **E05-54 "network authentication error" after 36 hours without playing** ([#22](https://github.com/MrPinguimBr/Arcade-GDX/issues/22)):
+  the game's `boot_limit` files are removed before each start (thanks mitch030504 for the analysis).
+- **Steam Deck / SteamOS** ([#30](https://github.com/MrPinguimBr/Arcade-GDX/issues/30), [#31](https://github.com/MrPinguimBr/Arcade-GDX/issues/31)):
+  the Linux release carries `cabextract` (winetricks needs it and SteamOS has none), and the English translation
+  download no longer fails with `CERTIFICATE_VERIFY_FAILED` (the app brings its own certificates).
+- **Ultrawide monitors, Windows** ([#33](https://github.com/MrPinguimBr/Arcade-GDX/issues/33)): the borderless window is never
+  "always on top" any more, and on a monitor that isn't 16:9 (21:9, 32:9, 16:10) the picture stays 16:9 in the middle with
+  black bars. **Controls & Banapass → Video → Keep 16:9** (`[Video] KeepAspect = 0` stretches it as before).
+
 ### Fixed in 1.0.18: saved progress loads again
 - **"This card has been saved on an updated version of the game"** ([#16](https://github.com/MrPinguimBr/Arcade-GDX/issues/16),
   [#17](https://github.com/MrPinguimBr/Arcade-GDX/issues/17)): the game saved your progress, but the local server sent it

@@ -780,8 +780,14 @@ class MainWindow(QMainWindow):
         cur = self.cfg.get("Video", "Borderless", fallback="auto").strip().lower()
         self.v_mode.setCurrentIndex(max(0, self.v_mode.findData(cur)))
         self.v_mode.setToolTip(tx("Windows. Automático = janela sem borda. Na tela cheia exclusiva as janelas de cartão e pausa não aparecem por cima do jogo (tela preta). No Linux o gamescope cuida disso."))
+        self.v_aspect = QCheckBox(tx("Manter 16:9 em monitor ultrawide (barras pretas)"))
+        self.v_aspect.setToolTip(tx("Windows, janela sem borda. Num monitor 21:9, 32:9 ou 16:10 a imagem fica 16:9 no meio, "
+                                    "em vez de esticada na tela toda."))
+        self.v_aspect.setChecked(self.cfg.getint("Video", "KeepAspect", fallback=1) == 1)
         vl.addWidget(self.v_limit, 0, 0, 1, 2); vl.addWidget(self.v_vsync, 1, 0, 1, 2)
         vl.addWidget(QLabel(tx("Modo de tela (Windows)")), 2, 0); vl.addWidget(self.v_mode, 2, 1)
+        vl.addWidget(self.v_aspect, 3, 0, 1, 2)
+        self.v_aspect.toggled.connect(self.on_opt)
         self.v_limit.toggled.connect(self.on_opt); self.v_vsync.toggled.connect(self.on_opt)
         self.v_mode.currentIndexChanged.connect(self.on_opt)
         side.addWidget(vg)
@@ -849,6 +855,7 @@ class MainWindow(QMainWindow):
             self.cfg.set("Video", "FpsLimit", "60" if self.v_limit.isChecked() else "0")
             self.cfg.set("Video", "VSync", "1" if self.v_vsync.isChecked() else "0")
             self.cfg.set("Video", "Borderless", self.v_mode.currentData())
+            self.cfg.set("Video", "KeepAspect", "1" if self.v_aspect.isChecked() else "0")
         # o servidor local também grava o [Card] (janela de escolha): não sobrescrever com valor velho
         if hasattr(self, "_ini_mtime") and os.path.exists(INI) and os.path.getmtime(INI) != self._ini_mtime:
             disk = configparser.ConfigParser(interpolation=None, strict=False); disk.optionxform = str

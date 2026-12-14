@@ -102,6 +102,19 @@ def message(text):
                 break
 
 
+def clear_boot_limit():
+    """The game writes F:/system/boot_limit_*.bin (and G:/boot_limit_*) with the time it last
+    started, and stops with E05-54 when that time is more than 36 hours old (an arcade's "offline
+    too long" check, #22). Remove them before each start: the game writes new ones."""
+    import glob
+    for pat in (os.path.join(paths.SAVES_F, "system", "boot_limit_*"), os.path.join(paths.SAVES_G, "boot_limit_*")):
+        for f in glob.glob(pat):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+
+
 def play(lang=None, extra=()):
     if not prepare.is_built():
         src = prepare.setting("source")
@@ -121,6 +134,7 @@ def play(lang=None, extra=()):
         if got != lang:
             print("The English translation isn't downloaded yet: build again to get it.", flush=True)
     prepare.install_loader()
+    clear_boot_limit()
     if paths.WINDOWS:
         missing = prepare.missing_windows_runtimes()
         if missing:

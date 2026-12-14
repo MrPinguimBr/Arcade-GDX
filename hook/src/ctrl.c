@@ -44,41 +44,66 @@ void server_notify(const char *path) {
 // de QR não apareciam (#17). A lista é mexida no fio do jogo (depois do Present), nunca de outro fio.
 static uint8_t *ex;
 #define EVA(x) (ex + ((x) - 0x400000))
-static void kart_list_push(uint8_t *P, int32_t kart) {
-    void *vec = P + 0x273C, *fn = EVA(0x47B310);
-    int32_t v = kart; int32_t *pv = &v;
+static int seq_cur_id(void) { uint8_t *m = *(uint8_t**)EVA(0xEAEE58); return !m ? -1 : (*(int*)(m + 0x3C) == 19 || *(int*)(m + 0x44) == 19) ? 19 : 0; }
+static void vec_push(uint8_t *P, int off, int32_t val) {
+    void *vec = P + off, *fn = EVA(0x47B310);
+    int32_t v = val; int32_t *pv = &v;
     __asm__ volatile("call *%2" : "+a"(pv), "+D"(vec) : "b"(fn) : "ecx", "edx", "memory", "cc");
 }
-static int kart_in_list(uint8_t *P, int32_t kart) {
-    int32_t *b = *(int32_t **)(P + 0x273C), *e = *(int32_t **)(P + 0x2740);
-    if (!b && !e) return 0;                     // lista vazia (jogador novo)
+// -1 = vector not readable yet, 0 = not in it, 1 = in it
+static int in_vec(uint8_t *P, int off, int32_t val) {
+    int32_t *b = *(int32_t **)(P + off), *e = *(int32_t **)(P + off + 4);
+    if (!b && !e) return 0;                     // empty (new player)
     if (!b || !e || e < b || e - b > 4096 || IsBadReadPtr(b, (e - b) * 4 + 1)) return -1;
-    for (int32_t *q = b; q < e; q++) if (*q == kart) return 1;
+    for (int32_t *q = b; q < e; q++) if (*q == val) return 1;
     return 0;
+}
+// Special costume s in colour col, as the game's 0x7F3B80 does: owned +0x5A8+s*2, colour
+// +0x5D0+(s*4+col)*2, and s goes in the costume list +0x2714 that the save sends (A[0]).
+static int grant_costume(uint8_t *P, int s, int col) {
+    if (s < 0 || s >= 0x14 || col < 0 || col > 3) return 0;
+    uint8_t *own = P + 0x5A8 + s * 2, *c = P + 0x5D0 + (s * 4 + col) * 2;
+    int in = in_vec(P, 0x2714, s);
+    if (in < 0 || (*own && *c && in)) return 0;
+    int n = !*own || !*c;
+    if (!*own) { own[0] = 1; own[1] = 0; }
+    if (!*c) { c[0] = 1; c[1] = 1; }
+    if (!in) vec_push(P, 0x2714, s);              // every credit: the save sends only this list
+    return n;
 }
 static int grant_promo(void) {
     uint8_t *P = *(uint8_t**)EVA(0xEAEE5C);
     if (!P || IsBadWritePtr(P, 0x2800)) return 0;
+    if (in_vec(P, 0x273C, -2) < 0 || in_vec(P, 0x2728, -2) < 0 || in_vec(P, 0x2714, -2) < 0) return 0;
     int n = 0;
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 10; i++) {                       // special costumes (0x98C150, 36 bytes each)
         int32_t *e = (int32_t*)EVA(0x98C150 + 36 * i);
-        int ch = e[0], col = e[1];
-        if (ch < 0 || ch > 30 || col < 0 || col > 3) continue;
-        uint8_t *f = P + 0x5D0 + (ch * 4 + col) * 2;
-        if (!*f) { *f = 1; n++; }
+        n += grant_costume(P, e[0], e[1]);
     }
-    for (int i = 0; i < 18; i++) {
-        int32_t *list = *(int32_t**)EVA(0x98C3D0 + 32 * i);
-        if (!list || IsBadReadPtr(list, 4)) continue;
-        for (int k = 0; k < 16 && list[k] != -1; k++) {
-            int kart = list[k];
-            if (kart < 0 || kart > 160) break;
-            int in = kart_in_list(P, kart);
-            if (in < 0) return n;               // lista ainda não montada
+    for (int i = 0; i < 18; i++) {                       // QR items (0x98C3D0, 32 bytes each), as 0x7F3CB2
+        int32_t *e = (int32_t*)EVA(0x98C3D0 + 32 * i);
+        int32_t *karts = (int32_t*)(intptr_t)e[0], *chars = (int32_t*)(intptr_t)e[1], *cols = (int32_t*)(intptr_t)e[2];
+        for (int k = 0; karts && k < 16 && karts[k] != -1; k++) {
+            int kart = karts[k];
+            if (kart < 0 || kart >= 0x86) break;
             uint8_t *f = P + 0x760 + kart * 8;
             if (!*f) *f = 1;
-            if (!in) { f[4] = 1; kart_list_push(P, kart); n++; }
+            if (!in_vec(P, 0x273C, kart)) { f[4] = 1; vec_push(P, 0x273C, kart); n++; }
         }
+        for (int k = 0; chars && k < 32 && chars[k] != 31; k++) {
+            int c = chars[k];
+            if (c < 0 || c >= 31) break;
+            uint8_t *f = P + 0x670 + c * 2;
+            if (!*f) { f[0] = 1; f[1] = 1; n++; }
+            for (int j = 0; cols && j < 4 && cols[j] != 0; j++) {
+                int col = cols[j];
+                if (col < 0 || col > 2) break;
+                uint8_t *g = P + 0x6AC + (c * 3 + col) * 2;
+                if (!*g) { g[0] = 1; g[1] = 1; n++; }
+            }
+            if (!in_vec(P, 0x2728, c)) vec_push(P, 0x2728, c);   // saved as A[1] at the end of the credit
+        }
+        n += grant_costume(P, e[6], e[7]);
     }
     return n;
 }
@@ -92,7 +117,32 @@ void promo_tick(void) {
         if (P && !IsBadWritePtr(P + 0x760, 256 * 8))
         {   int n = 0;
             for (int i = 0; i < 134; i++) if (P[0x760 + i * 8] < allk) { P[0x760 + i * 8] = (uint8_t)allk; n++; }
+            if (GetEnvironmentVariableA("MKDX_ALLKARTS_VEC", NULL, 0))
+                for (int i = 0; i < 134; i++) if (in_vec(P, 0x273C, i) == 0) { P[0x764 + i * 8] = 1; vec_push(P, 0x273C, i); n++; }
             if (n) { static int c; if (c++ < 10) hlog("teste: %d karts marcados (P=%p)", n, P); }
+        }
+    }
+    {   static int dump = -1; static DWORD last;
+        if (dump < 0) { char e[4]; dump = GetEnvironmentVariableA("MKDX_DUMPKART", e, sizeof e) > 0; }
+        if (dump && seq_cur_id() == 19 && GetTickCount() - last > 4000) {
+            last = GetTickCount();
+            uint8_t *m = *(uint8_t**)EVA(0xEAEE58), *P = *(uint8_t**)EVA(0xEAEE5C);
+            uint8_t *seq = m ? *(uint8_t**)(m + 0x38) : NULL, *sc = seq ? *(uint8_t**)(seq + 0x30) : NULL;
+            uint8_t *ui = sc ? *(uint8_t**)(sc + 0xd0) : NULL;
+            hlog("dump: seq=%p cena=%p ui_d0=%p ui_ec=%p simples=%d", seq, sc, ui, sc ? *(void**)(sc + 0xec) : NULL,
+                 sc ? sc[0x902] : -1);
+            if (ui && P && !IsBadReadPtr(ui, 0x620)) {
+                int cat = *(int*)(ui + 0x46c);
+                for (int c = 0; c < 3; c++) {
+                    int n = *(int*)(ui + 0x268 + c * 4); char line[1024]; int o = 0;
+                    for (int i = 0; i < n && i < 39 && o < 980; i++) {
+                        int id = *(int*)(ui + 0x94 + (c * 0x27 + i) * 4);
+                        o += snprintf(line + o, sizeof line - o, " %d:%d/%d/%d", id, id < 0x86 ? ui[0x48a + id] : -1,
+                                      id < 0x86 ? P[0x760 + id * 8] : -1, id < 0x86 ? ui[0x598 + id] : -1);
+                    }
+                    hlog("dump: cat %d%s n=%d%s", c, c == cat ? "*" : "", n, line);
+                }
+            }
         }
     }
     if (k % 300 == 0 || on < 0) on = cfg_int("Options", "PromoItems", 1);

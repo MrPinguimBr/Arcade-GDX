@@ -91,7 +91,7 @@ and once built the game keeps playing even if you move or delete your own copy.
 
 Linux packages, for example: `sudo pacman -S wine winetricks cabextract gamescope` (Arch/CachyOS) or
 `sudo apt install wine winetricks cabextract` (Ubuntu/Debian). A copy of winetricks ships in the
-release in case your system has none.
+release in case your system has none, and so does cabextract (for SteamOS, which has none).
 
 > [!NOTE]
 > **Windows support is experimental.** The loader is the same on both systems, but the Windows
@@ -195,6 +195,10 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`): push a `
   the cabinet's 1360x768 mode, and the loader now adds it. The game runs in a borderless window
   that covers the screen (`[Video] Borderless`). If you still see it, open an issue with
   `recompdata/game/mkdxhook.log`.
+- **Ultrawide monitor (Windows).** The picture stays 16:9 in the middle with black bars
+  (`[Video] KeepAspect = 1`, the default); set it to 0 to stretch it to the whole monitor.
+- **E05-54 "network authentication error".** The game stops when it last started more than 36
+  hours ago (an arcade check). Since 1.0.19 Arcade GDX removes its `boot_limit` files before each start.
 - **The picture sits in the top-left corner after Alt+Tab (Linux).** Install gamescope and keep
   *Steady full screen* on.
 - **Logs:** `recompdata/game/mkdxhook.log` (loader) and `recompdata/server.log` (cards).

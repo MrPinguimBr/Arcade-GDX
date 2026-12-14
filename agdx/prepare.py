@@ -177,7 +177,7 @@ def fetch_mod(lo, hi):
     progress(lo, "Downloading the English translation (MKDX-English-Mod)")
     try:
         req = urllib.request.Request(MOD_URL, headers={"User-Agent": "ArcadeGDX/" + paths.VERSION})
-        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+        with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as r, open(part, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
             got, last = 0, 0
             while True:
@@ -409,6 +409,37 @@ def stream(cmd, env, lo, hi, label):
     return p.wait()
 
 
+def bundled_tools():
+    """third_party/bin of the release (cabextract for winetricks): put it on PATH. SteamOS has no
+    cabextract and its system is read-only, so the AppImage carries one (#30, #31)."""
+    d = os.path.join(paths.INSTALL, "third_party", "bin")
+    if os.path.isdir(d) and d not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+
+
+def ssl_context():
+    """HTTPS certificates for the downloads. The frozen app looks for them where the build machine
+    keeps them, which fails on SteamOS and others (CERTIFICATE_VERIFY_FAILED, #31): use certifi's
+    bundle, else the first system bundle found."""
+    import ssl
+    cands = []
+    try:
+        import certifi
+        cands.append(certifi.where())
+    except Exception:
+        pass
+    cands += [os.environ.get("SSL_CERT_FILE", ""), "/etc/ssl/certs/ca-certificates.crt",
+              "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem",
+              "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"]
+    for c in cands:
+        if c and os.path.isfile(c):
+            try:
+                return ssl.create_default_context(cafile=c)
+            except Exception:
+                pass
+    return ssl.create_default_context()
+
+
 def winetricks_cmd():
     w = shutil.which("winetricks")
     if w:
@@ -432,6 +463,7 @@ def setup_prefix(lo, hi):
     wt = winetricks_cmd()
     if not wt:
         raise Fail("winetricks is missing. Install it (sudo pacman -S winetricks / sudo apt install winetricks).")
+    bundled_tools()
     if not shutil.which("cabextract"):
         raise Fail("cabextract is missing (winetricks needs it for DirectX). Install it "
                    "(sudo pacman -S cabextract / sudo apt install cabextract / sudo dnf install cabextract).")

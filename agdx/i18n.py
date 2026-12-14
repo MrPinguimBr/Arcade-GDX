@@ -65,6 +65,9 @@ EN = {
     "Tela cheia exclusiva": "Exclusive full screen",
     "Windows. Automático = janela sem borda. Na tela cheia exclusiva as janelas de cartão e pausa não aparecem por cima do jogo (tela preta). No Linux o gamescope cuida disso.":
         "Windows. Automatic = borderless window. In exclusive full screen the card and pause windows can't show over the game (black screen). On Linux gamescope takes care of it.",
+    "Manter 16:9 em monitor ultrawide (barras pretas)": "Keep 16:9 on ultrawide monitors (black bars)",
+    "Windows, janela sem borda. Num monitor 21:9, 32:9 ou 16:10 a imagem fica 16:9 no meio, em vez de esticada na tela toda.":
+        "Windows, borderless window. On a 21:9, 32:9 or 16:10 monitor the picture stays 16:9 in the middle instead of stretched to the whole screen.",
     "Modo de tela (Windows)": "Screen mode (Windows)", "Botão 1 (Enter do menu de teste)": "Button 1 (test menu Enter)",
     "Item (botão direito do volante)": "Item (right wheel button)",
     # binding names (config.describe)

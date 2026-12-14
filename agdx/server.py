@@ -148,8 +148,11 @@ def h_store(key):
         c = current_card()
         if c is not None:
             if key == "player_save":
-                merge_karts(c.get("data", {}).get("player_save"), req)
-                keep_name_and_records(c, c.get("data", {}).get("player_save"), req)
+                prev = c.get("data", {}).get("player_save")
+                merge_karts(prev, req)
+                merge_unlocks(prev, req)
+                keep_name_and_records(c, prev, req)
+                record_grand_prix(c, req)
             c.setdefault("data", {})[key] = req
             c["data"][key + "_time"] = int(time.time())
             save_card(c)
@@ -167,7 +170,8 @@ def h_player_get(path, req):
             if not str(P[0]).strip("0"): P[0] = c["access_code"]
             if not P[1] and c.get("amid"): P[1] = int(c["amid"])
             if not P[3]: P[3] = "1"
-            log(f"progresso carregado: {c.get('player_name', '?')}")
+            rec[3] = grand_prix_list(c)
+            log(f"progresso carregado: {c.get('player_name', '?')} ({len(rec[3])} copas do Grand Prix)")
             return [0] + rec
     return [0]
 
@@ -208,6 +212,68 @@ def merge_karts(old_save, new_save):
                 new.append(e); have.add(e[0])
     except Exception:
         pass
+
+
+def merge_unlocks(old_save, new_save):
+    """saveData sends only what was obtained in this credit: A[0] the special costumes, A[1] the
+    characters and their colours (vectors +0x2714 and +0x2728 of the player). The real server adds
+    them to the profile; we keep every entry of the earlier saves so they come back with getData
+    (#36: characters and skins were lost). Also merged by PR #32 (w00master)."""
+    for idx, keylen in ((0, 1), (1, 2)):
+        try:
+            old = old_save[5][idx] if old_save and len(old_save) > 5 and len(old_save[5]) > idx else []
+            new = new_save[5][idx]
+            if not isinstance(new, list) or not isinstance(old, list):
+                continue
+            have = {tuple(e[:keylen]) for e in new if isinstance(e, list) and e}
+            for e in old:
+                if isinstance(e, list) and e and tuple(e[:keylen]) not in have:
+                    new.append(e); have.add(tuple(e[:keylen]))
+        except Exception:
+            pass
+
+
+def record_grand_prix(card, save_req):
+    """Grand Prix results, kept per (cc, cup, mirror): saveData[7] is the result of this credit's
+    cup [?, cc, cup, mirror, ?, place, ?] and saveData[8] the cups won in it. getData gives them back
+    as its 5th list, 8 ints each [?, cc, cup, mirror, ?, place, ?, won]; the game reads it at
+    0x75CA60 (cc unlocked +0xB90, cup cleared +0xB9C, best place +0x16DC). Without it the cups and
+    trophies were lost every credit (#36)."""
+    try:
+        gp = card.setdefault("grand_prix", {})
+        cand = []
+        C = save_req[7] if len(save_req) > 7 else None
+        if isinstance(C, list) and len(C) >= 6 and all(isinstance(v, int) for v in C[:6]):
+            cand.append(C)
+        D = save_req[8] if len(save_req) > 8 else None
+        for e in (D if isinstance(D, list) else []):
+            if isinstance(e, list) and len(e) >= 4 and all(isinstance(v, int) for v in e[:4]):
+                cand.append(e)
+        for e in cand:
+            cc, cup, mir = e[1], e[2], e[3]
+            if not (0 <= cc < 6 and 0 <= mir < 4 and 0 <= cup < 1000):
+                continue
+            place = e[5] if len(e) > 5 and isinstance(e[5], int) and 1 <= e[5] <= 6 else 0
+            k = f"{cc},{cup},{mir}"
+            old = gp.get(k)
+            rec = list(old) if old else [0, cc, cup, mir, e[4] if len(e) > 4 and isinstance(e[4], int) else 0, 6, 0, 0]
+            if place and (rec[5] < 1 or place < rec[5]):
+                rec[5] = place
+            if e is not C or (place and place <= 3):
+                rec[7] = 1                                  # cup won (trophy)
+            gp[k] = rec
+    except Exception as ex:
+        log(f"aviso: Grand Prix nao gravado ({ex!r})")
+
+
+def grand_prix_list(card):
+    out = []
+    for rec in (card.get("grand_prix") or {}).values():
+        if isinstance(rec, list) and len(rec) == 8 and all(isinstance(v, int) for v in rec):
+            r = list(rec)
+            r[5] = r[5] if 1 <= r[5] <= 6 else 6
+            out.append(r)
+    return out
 
 
 def keep_name_and_records(card, old_save, new_save):
@@ -259,8 +325,10 @@ def player_record_from_save(save_req):
         P2 = [access, amid, f2, shop, f4, f5, ver, name] + ints
         A = save_req[5] if len(save_req) > 5 else []
         Q = save_lists_to_get(A)
-        S = save_req[8] if len(save_req) > 8 and isinstance(save_req[8], list) else []
-        S = [x for x in S if x]
+        # getData's 4th list is a map of records [int, str, int, str, 20 ints, str]; saveData[8] is not
+        # that (it is the cups won in the credit, lists of ints), and sending it there spoiled the
+        # card as soon as a cup was won. Nothing we keep fills it.
+        S = []
         bits = save_req[10] if len(save_req) > 10 else ""
         return [P2, Q, S, [], bits]
     except Exception as e:
