@@ -11,6 +11,15 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### New in 1.0.20: LAN linking between PCs (PR #32 by w00master)
+- **Versus/Co-op across 2-4 PCs on a LAN**: `[Network] LinkMode = 1` on every machine, with a unique `DongleSerial` and
+  PCB ID each. Step by step in `docs/LAN-linking.md` (in the download). Verified by w00master with 3 cabinets.
+  Off by default: playing alone is unchanged.
+- **Test key toggles**: tap Test (F1) to enter the test menu, tap again to leave, like the cabinet's switch
+  (`[Options] TestToggle`, Controls & Banapass → Options).
+- **Hold Esc for one second to close the game** when it is in front ([#10](https://github.com/MrPinguimBr/Arcade-GDX/issues/10)).
+  Off by itself if Esc is bound to a game button; `[Options] EscapeQuits = 0` turns it off.
+
 ### Fixed in 1.0.19: unlocks and Grand Prix progress are kept
 - **Characters, skins and Grand Prix cups/trophies were lost after each credit** ([#36](https://github.com/MrPinguimBr/Arcade-GDX/issues/36)):
   at the end of a credit the game only sends what it got in that credit, and the server must add it to what the card

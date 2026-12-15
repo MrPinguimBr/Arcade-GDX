@@ -7,6 +7,10 @@
 #include <string.h>
 
 static char ip_str[16] = "192.168.112.11", gw_str[16] = "192.168.112.254";
+// Where the store-router name (tenporouter.loc) resolves. In standalone this is the fake gateway (a dead
+// address -> the game finds no content router and boots). In LinkMode the real gateway is a live home router
+// that answers and trips E05-02 CONTENT ROUTER MISMATCH, so we resolve the name to a dead address instead.
+static char cr_str[16] = "192.168.112.254";
 
 static DWORD WINAPI h_GetAdaptersInfo(PIP_ADAPTER_INFO ai, PULONG len) {
     if (!len) return ERROR_INVALID_PARAMETER;
@@ -159,17 +163,98 @@ static void http_hooks(HMODULE exe) {
 static int (WSAAPI *o_getaddrinfo)(PCSTR, PCSTR, const ADDRINFOA *, PADDRINFOA *);
 static int WSAAPI h_getaddrinfo(PCSTR node, PCSTR svc, const ADDRINFOA *hints, PADDRINFOA *res) {
     if (node && (!_stricmp(node, "tenporouter.loc") || !_stricmp(node, "mobirouter.loc"))) {
-        static int n; if (n++ < 2) hlog("getaddrinfo(%s) -> %s", node, gw_str);
-        node = gw_str;
+        static int n; if (n++ < 2) hlog("getaddrinfo(%s) -> %s", node, cr_str);
+        node = cr_str;
     }
     return o_getaddrinfo(node, svc, hints, res);
 }
 
+// ---------------------------------------------------------------- LAN link: real network + socket log
+// For cabinet-to-cabinet VS linking the game must use the REAL LAN (so packets reach the other machine),
+// the way TeknoParrot does it: keep real adapters/sockets, only resolve the store-router names to the
+// real gateway. [Network] LinkMode=1 turns this on instead of the standalone fake. [Debug] NetLog=1 logs
+// the link sockets (bind/connect/sendto destinations) so we can see exactly what the game does.
+static int net_log;
+static int (WSAAPI *o_bind)(SOCKET, const struct sockaddr *, int);
+static int (WSAAPI *o_connect)(SOCKET, const struct sockaddr *, int);
+static int (WSAAPI *o_sendto)(SOCKET, const char *, int, int, const struct sockaddr *, int);
+static void log_sa(const char *what, const struct sockaddr *sa) {
+    if (!net_log || !sa || sa->sa_family != AF_INET) return;
+    const struct sockaddr_in *in = (const struct sockaddr_in *)sa;
+    char key[40]; snprintf(key, sizeof key, "%s %s:%u", what, inet_ntoa(in->sin_addr), ntohs(in->sin_port));
+    static char seen[128][40]; static int ns;                 // dedup so the log stays readable
+    for (int i = 0; i < ns; i++) if (!strcmp(seen[i], key)) return;
+    if (ns < 128) strcpy(seen[ns++], key);
+    hlog("NET %s", key);
+}
+static int (WSAAPI *o_recvfrom)(SOCKET, char *, int, int, struct sockaddr *, int *);
+static int WSAAPI h_bind(SOCKET s, const struct sockaddr *a, int l) { log_sa("bind", a); return o_bind(s, a, l); }
+static int WSAAPI h_connect(SOCKET s, const struct sockaddr *a, int l) { log_sa("connect", a); return o_connect(s, a, l); }
+static int WSAAPI h_sendto(SOCKET s, const char *b, int n, int f, const struct sockaddr *a, int l) { log_sa("sendto", a); return o_sendto(s, b, n, f, a, l); }
+static int WSAAPI h_recvfrom(SOCKET s, char *b, int n, int f, struct sockaddr *a, int *l) {
+    int r = o_recvfrom(s, b, n, f, a, l);
+    if (r > 0) log_sa("recvfrom<=", a);      // who actually sent us a packet
+    return r;
+}
+
+// Find this PC's real IP on the gateway's /24, so LinkMode can present ONE clean adapter with the real IP
+// (needed for the link sockets to actually reach the other cabinet) + the configured gateway. Without this,
+// the game picks whatever adapter it likes on a multi-NIC box and may see no gateway at all (GATEWAY 0.0.0.0).
+static void detect_real_ip(const char *gw, char *out) {
+    out[0] = 0;
+    HMODULE ih = LoadLibraryA("iphlpapi.dll");
+    if (!ih) return;
+    DWORD (WINAPI *gai)(PIP_ADAPTER_INFO, PULONG) = (DWORD (WINAPI *)(PIP_ADAPTER_INFO, PULONG))GetProcAddress(ih, "GetAdaptersInfo");
+    if (gai) {
+        ULONG sz = 0; gai(NULL, &sz);
+        PIP_ADAPTER_INFO buf = sz ? malloc(sz) : NULL;
+        if (buf && gai(buf, &sz) == NO_ERROR) {
+            unsigned ga = inet_addr(gw);                       // same /24 as the gateway (low 3 bytes, LE)
+            for (PIP_ADAPTER_INFO a = buf; a && !out[0]; a = a->Next)
+                for (IP_ADDR_STRING *s = &a->IpAddressList; s; s = s->Next) {
+                    unsigned ia = inet_addr(s->IpAddress.String);
+                    if (ia && ia != INADDR_NONE && (ia & 0x00FFFFFFu) == (ga & 0x00FFFFFFu)) {
+                        strncpy(out, s->IpAddress.String, 15); out[15] = 0; break;
+                    }
+                }
+        }
+        free(buf);
+    }
+    FreeLibrary(ih);
+}
+
 void net_hooks(HMODULE exe) {
     http_hooks(exe);
-    if (!cfg_int("General", "FakeStoreNetwork", 1)) return;
     GetPrivateProfileStringA("Network", "IP", "192.168.112.11", ip_str, sizeof ip_str, g_ini);
     GetPrivateProfileStringA("Network", "Gateway", "192.168.112.254", gw_str, sizeof gw_str, g_ini);
+    strcpy(cr_str, gw_str);              // standalone: content router = the (fake, dead) gateway
+    net_log = cfg_int("Debug", "NetLog", 0);
+    int link = cfg_int("Network", "LinkMode", 0);
+
+    if (link) {
+        // LinkMode: resolve the content-router name to a DEAD address (default), so the game sees no content
+        // router instead of mistaking the real home router for a corrupt one. The real gateway still routes.
+        GetPrivateProfileStringA("Network", "ContentRouter", "192.168.112.254", cr_str, sizeof cr_str, g_ini);
+        // LAN link: present ONE clean adapter built from the REAL LAN IP (on the gateway's subnet) + the
+        // gateway you set, so the game always sees a sane network no matter how messy the real adapters are.
+        char real[16] = "";
+        detect_real_ip(gw_str, real);
+        if (real[0]) { strncpy(ip_str, real, sizeof ip_str - 1); ip_str[sizeof ip_str - 1] = 0; }
+        else hlog("LinkMode: AVISO - nenhum adaptador real na sub-rede de %s; usando %s", gw_str, ip_str);
+        if (net_log) {
+            // MKDX imports the BSD-socket calls from WS2_32 BY ORDINAL (bind=2, connect=4, recvfrom=17,
+            // sendto=20), so name-based iat_hook never found them. Hook by ordinal to log the link traffic.
+            int nb = iat_hook_ord(exe, "WS2_32.dll", 2,  (void *)h_bind,     (void **)&o_bind);
+            int nc = iat_hook_ord(exe, "WS2_32.dll", 4,  (void *)h_connect,  (void **)&o_connect);
+            int nr = iat_hook_ord(exe, "WS2_32.dll", 17, (void *)h_recvfrom, (void **)&o_recvfrom);
+            int ns = iat_hook_ord(exe, "WS2_32.dll", 20, (void *)h_sendto,   (void **)&o_sendto);
+            hlog("NetLog: hooks por ordinal bind=%d connect=%d recvfrom=%d sendto=%d", nb, nc, nr, ns);
+        }
+        // fall through: install the same clean-adapter hooks, now carrying the real IP + real gateway
+    } else if (!cfg_int("General", "FakeStoreNetwork", 1)) {
+        return;
+    }
+
     void *dummy;
 #define N(fn) dummy = NULL; iat_hook(exe, "IPHLPAPI.DLL", #fn, (void*)h_##fn, &dummy)
     N(GetAdaptersInfo); N(IcmpCreateFile); N(IcmpCloseHandle); N(IcmpSendEcho);
@@ -177,5 +262,6 @@ void net_hooks(HMODULE exe) {
 #undef N
     iat_hook(exe, "WS2_32.dll", "getaddrinfo", (void*)h_getaddrinfo, (void**)&o_getaddrinfo);
     iat_hook(exe, "WS2_32.dll", "WSAIoctl", (void*)h_WSAIoctl, (void**)&o_WSAIoctl);
-    hlog("rede da loja simulada: %s / %s", ip_str, gw_str);
+    hlog("%s: IP %s / gateway %s%s", link ? "LinkMode LAN (adaptador limpo, rede real)" : "rede da loja simulada",
+         ip_str, gw_str, (link && net_log) ? " [NetLog]" : "");
 }

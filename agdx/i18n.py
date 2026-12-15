@@ -54,6 +54,12 @@ EN = {
     "Botão 1": "Button 1", "Botão 2": "Button 2", "Botão 3": "Button 3",
     "Botão Mario": "Mario button",
     "Vídeo": "Video",
+    "Tecla Test liga/desliga (toque para entrar e sair do menu de teste)": "Test key toggles (tap to enter and leave the test menu)",
+    "No gabinete o Test é uma chave que fica ligada. Desligado: é preciso segurar a tecla":
+        "On the cabinet Test is a switch that stays on. Off: the key must be held",
+    "Segurar Esc por 1 segundo fecha o jogo": "Hold Esc for 1 second to close the game",
+    "Uma saída garantida. Desligado sozinho se o Esc estiver ligado a um botão do jogo":
+        "A way out that always works. Turned off by itself when Esc is bound to a game button",
     "Limitar a 60 quadros por segundo (velocidade certa)": "Limit to 60 frames per second (right game speed)",
     "O jogo anda um passo por quadro, como no gabinete (60 Hz). Sem o limite, num monitor de 120/144 Hz ele corre rápido demais.":
         "The game moves one step per frame, like the cabinet (60 Hz). Without the limit it runs too fast on a 120/144 Hz monitor.",

@@ -21,6 +21,7 @@ cp -r build/pyi/dist/agdx "$R/bin/agdx"
 cp hook/out/bngrw.dll hook/out/mkdxinput.exe hook/mkdxhook.ini "$R/hook/"
 cp packaging/ArcadeGDX.sh packaging/AppRun packaging/arcadegdx.desktop packaging/arcadegdx.png "$R/"
 cp recomplauncher.json README.md LICENSE "$R/"
+cp -r docs "$R/"
 curl -fsSL https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks -o "$R/third_party/winetricks"
 cp packaging/THIRD_PARTY.md "$R/third_party/README.md"
 # cabextract for winetricks (SteamOS has none and can't install it easily, #30 #31)

@@ -13,5 +13,6 @@ New-Item -ItemType Directory -Force -Path "$r\hook" | Out-Null
 Copy-Item -Recurse build\pyi\dist\ArcadeGDX\* $r
 Copy-Item hook\out\bngrw.dll, hook\out\mkdxinput.exe, hook\mkdxhook.ini "$r\hook\"
 Copy-Item recomplauncher.json, README.md, LICENSE $r
+Copy-Item -Recurse docs $r
 Compress-Archive -Path "$r\*" -DestinationPath "dist\ArcadeGDX-v$ver-Windows-x64.zip" -Force
 Get-ChildItem dist

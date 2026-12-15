@@ -756,6 +756,10 @@ class MainWindow(QMainWindow):
                  "Abre uma janela (com o jogo pausado) para escolher, criar ou apagar cartões"),
                 ("PauseCombo", "Pausar com Start + Select (continuar ou sair)", 1,
                  "Teclado: Enter + 5 · Controle: Start + Back/Select. Ao sair, o progresso do Banapass é salvo"),
+                ("TestToggle", "Tecla Test liga/desliga (toque para entrar e sair do menu de teste)", 1,
+                 "No gabinete o Test é uma chave que fica ligada. Desligado: é preciso segurar a tecla"),
+                ("EscapeQuits", "Segurar Esc por 1 segundo fecha o jogo", 1,
+                 "Uma saída garantida. Desligado sozinho se o Esc estiver ligado a um botão do jogo"),
                 ("Gamescope", "Tela cheia estável (gamescope) — Alt+Tab sem bagunçar a tela", 1,
                  "Roda o jogo dentro do gamescope, que estica a imagem para a sua tela. "
                  "Sem isso, o Wine troca a resolução e ao voltar do Alt+Tab a imagem fica no canto")):

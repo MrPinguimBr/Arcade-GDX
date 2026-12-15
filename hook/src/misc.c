@@ -138,6 +138,12 @@ void patches_apply(HMODULE exe) {
 
     char ig[256]; GetPrivateProfileStringA("General", "IgnoreErrors", "0x47,0x39", ig, sizeof ig, g_ini);
     for (char *t = strtok(ig, ", "); t && n_ignored < 32; t = strtok(NULL, ", ")) ignored[n_ignored++] = strtol(t, NULL, 0);
+    // LAN link (PR #32): the real home router answers as a "content router" and trips E05-02 (0x11).
+    // Ignore it in LinkMode even when an older ini doesn't list it.
+    if (cfg_int("Network", "LinkMode", 0) && n_ignored < 32) {
+        int have = 0; for (int i = 0; i < n_ignored; i++) if (ignored[i] == 0x11) have = 1;
+        if (!have) ignored[n_ignored++] = 0x11;
+    }
     if (bytes_match(VA(0x6095C0), "558BEC83E4F8A1")) {
         err_tramp = make_tramp(VA(0x6095C0), 6);
         jmp_to(VA(0x6095C0), err_hook);

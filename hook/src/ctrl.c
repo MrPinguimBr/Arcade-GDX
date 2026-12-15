@@ -170,6 +170,33 @@ static DWORD WINAPI promo_thread(LPVOID p) {
     return 0;
 }
 
+// [Options] EscapeQuits (default 1): holding Esc for one second while the game window is in front
+// closes the game. A way out even when nothing else works (#10, also in PR #32 by w00master).
+// Off when Esc is bound to a game button.
+static DWORD WINAPI esc_thread(LPVOID p) {
+    DWORD since = 0;
+    for (;;) {
+        Sleep(50);
+        HWND fg = GetForegroundWindow(); DWORD pid = 0;
+        if (fg) GetWindowThreadProcessId(fg, &pid);
+        if (pid == GetCurrentProcessId() && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
+            if (!since) since = GetTickCount();
+            else if (GetTickCount() - since > 1000) { hlog("Esc segurado: fechando o jogo"); ExitProcess(0); }
+        } else since = 0;
+    }
+    return 0;
+}
+static int esc_is_bound(void) {
+    char buf[16384];
+    DWORD n = GetPrivateProfileSectionA("Bindings", buf, sizeof buf, g_ini);
+    for (DWORD i = 0; i + 3 <= n; i++) {
+        if ((buf[i] == 'E' || buf[i] == 'e') && (buf[i+1] == 'S' || buf[i+1] == 's') && (buf[i+2] == 'C' || buf[i+2] == 'c')
+            && (i == 0 || buf[i-1] == ':' || buf[i-1] == '=' || buf[i-1] == ' ' || buf[i-1] == ',' || buf[i-1] == '\0')
+            && (buf[i+3] == '\0' || buf[i+3] == ',' || buf[i+3] == ' ')) return 1;
+    }
+    return 0;
+}
+
 static int bytes_eq(uint8_t *a, const char *hex) {
     for (int i = 0; hex[i * 2]; i++) { unsigned v; sscanf(hex + i * 2, "%2x", &v); if (a[i] != v) return 0; }
     return 1;
@@ -304,4 +331,5 @@ void options_apply(HMODULE exe) {
     }
     if (cfg_int("Debug", "SeqLog", 0)) CloseHandle(CreateThread(NULL, 0, seq_watch, NULL, 0, NULL));
     CloseHandle(CreateThread(NULL, 0, promo_thread, NULL, 0, NULL));
+    if (cfg_int("Options", "EscapeQuits", 1) && !esc_is_bound()) CloseHandle(CreateThread(NULL, 0, esc_thread, NULL, 0, NULL));
 }
