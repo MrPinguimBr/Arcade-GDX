@@ -195,6 +195,8 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`): push a `
   the cabinet's 1360x768 mode, and the loader now adds it. The game runs in a borderless window
   that covers the screen (`[Video] Borderless`). If you still see it, open an issue with
   `recompdata/game/mkdxhook.log`.
+- **Slowdowns in some courses on Linux.** Since 1.0.21 the game starts with two DXVK settings that
+  remove them (`[Video] DxvkTweaks`, thanks GotSka81). Your own `dxvk.conf` in the game folder still works.
 - **Playing between PCs on a LAN.** See [docs/LAN-linking.md](docs/LAN-linking.md) (`[Network] LinkMode`).
 - **Closing the game.** Hold Esc for one second, or Start + Select for the pause screen.
 - **Ultrawide monitor (Windows).** The picture stays 16:9 in the middle with black bars

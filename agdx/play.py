@@ -65,7 +65,26 @@ def linux_cmd():
         if size:
             gs += ["-W", str(size[0]), "-H", str(size[1])]
         cmd = gs + ["-f", "-S", "fit", "--"] + cmd
-    return cmd, paths.wine_env()
+    return cmd, paths.wine_env(dxvk_env())
+
+
+# DXVK settings for this game (#41, found by GotSka81): with the defaults some course sections (Splash
+# Circuit) fell to ~16 fps with the GPU almost idle, a CPU stall on the game's dynamic buffers. Cached
+# dynamic resources and relaxed barriers remove it. Given through DXVK_CONFIG, so a dxvk.conf of the
+# player's own in the game folder still works; [Video] DxvkTweaks = 0 turns them off.
+DXVK_TWEAKS = "d3d11.cachedDynamicResources = a; d3d11.relaxedBarriers = True"
+
+
+def dxvk_env():
+    if "DXVK_CONFIG" in os.environ:
+        return {}
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        c.read(paths.INI, encoding="utf-8")
+        on = c.getint("Video", "DxvkTweaks", fallback=1)
+    except (configparser.Error, ValueError):
+        on = 1
+    return {"DXVK_CONFIG": DXVK_TWEAKS} if on else {}
 
 
 def windows_drives():

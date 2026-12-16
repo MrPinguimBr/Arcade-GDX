@@ -11,6 +11,12 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.21: slowdowns in some courses on Linux
+- **Some course sections (Splash Circuit and others) fell to ~16 fps on Linux** with the GPU almost idle
+  ([#41](https://github.com/MrPinguimBr/Arcade-GDX/issues/41), found and solved by GotSka81). The game now starts with
+  the DXVK settings `d3d11.cachedDynamicResources = a` and `d3d11.relaxedBarriers = True`. They go through
+  `DXVK_CONFIG`, so your own `dxvk.conf` still works; `[Video] DxvkTweaks = 0` turns them off.
+
 ### New in 1.0.20: LAN linking between PCs (PR #32 by w00master)
 - **Versus/Co-op across 2-4 PCs on a LAN**: `[Network] LinkMode = 1` on every machine, with a unique `DongleSerial` and
   PCB ID each. Step by step in `docs/LAN-linking.md` (in the download). Verified by w00master with 3 cabinets.
