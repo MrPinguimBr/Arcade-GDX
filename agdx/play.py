@@ -161,6 +161,9 @@ def play(lang=None, extra=()):
             # was left waiting for a game that never started (#15)
             message(prepare.runtimes_message(missing))
             return 1
+        err = prepare.windows_dxvk()
+        if err:
+            print(err, flush=True)
     bad = prepare.broken_data(paths.GAME)
     if bad:
         message(f"{len(bad)} game file(s) are damaged and the game would crash on its first loading screen: "

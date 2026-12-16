@@ -792,6 +792,13 @@ class MainWindow(QMainWindow):
         vl.addWidget(QLabel(tx("Modo de tela (Windows)")), 2, 0); vl.addWidget(self.v_mode, 2, 1)
         vl.addWidget(self.v_aspect, 3, 0, 1, 2)
         self.v_aspect.toggled.connect(self.on_opt)
+        self.v_dxvk = QCheckBox(tx("Usar DXVK (Vulkan) no Windows"))
+        self.v_dxvk.setToolTip(tx("Para quando a imagem sai errada ou faltam menus e partes 2D (visto em placas Intel UHD). "
+                                  "Baixado uma vez na próxima vez que o jogo abrir."))
+        self.v_dxvk.setChecked(self.cfg.getint("Video", "WindowsDXVK", fallback=0) == 1)
+        if paths.WINDOWS:
+            vl.addWidget(self.v_dxvk, 4, 0, 1, 2)
+        self.v_dxvk.toggled.connect(self.on_opt)
         self.v_limit.toggled.connect(self.on_opt); self.v_vsync.toggled.connect(self.on_opt)
         self.v_mode.currentIndexChanged.connect(self.on_opt)
         side.addWidget(vg)
@@ -860,6 +867,8 @@ class MainWindow(QMainWindow):
             self.cfg.set("Video", "VSync", "1" if self.v_vsync.isChecked() else "0")
             self.cfg.set("Video", "Borderless", self.v_mode.currentData())
             self.cfg.set("Video", "KeepAspect", "1" if self.v_aspect.isChecked() else "0")
+            if paths.WINDOWS:
+                self.cfg.set("Video", "WindowsDXVK", "1" if self.v_dxvk.isChecked() else "0")
         # o servidor local também grava o [Card] (janela de escolha): não sobrescrever com valor velho
         if hasattr(self, "_ini_mtime") and os.path.exists(INI) and os.path.getmtime(INI) != self._ini_mtime:
             disk = configparser.ConfigParser(interpolation=None, strict=False); disk.optionxform = str

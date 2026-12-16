@@ -11,6 +11,19 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.22
+- **Steam Deck: the build stopped at "Creating the Wine prefix"** with `No such file or directory: 'wineboot'`
+  ([#37](https://github.com/MrPinguimBr/Arcade-GDX/issues/37)): Proton has no `wineboot` command, so the prefix is
+  now created with `wine wineboot`.
+- **Pause screen: "Quit after saving"** ([#38](https://github.com/MrPinguimBr/Arcade-GDX/issues/38)): the game writes
+  the Banapass only at the end of a credit, so quitting in the middle of one lost it and the next start asked for a name
+  again. When a credit is running, the pause screen now offers *Quit after saving*: the game goes on and closes by
+  itself as soon as the credit is saved. *Quit now* says that the credit is lost.
+- **Windows: DXVK option for GPUs that draw the game wrong** ([#40](https://github.com/MrPinguimBr/Arcade-GDX/issues/40)):
+  on Intel UHD 620 most of the course, the menus and the 2D were missing in Direct3D 10. *Controls & Banapass → Video →
+  Use DXVK (Vulkan) on Windows* (`[Video] WindowsDXVK = 1`) runs it on DXVK, as on Linux; downloaded once from the DXVK
+  releases, and unticking it removes the DLLs.
+
 ### Fixed in 1.0.21: slowdowns in some courses on Linux
 - **Some course sections (Splash Circuit and others) fell to ~16 fps on Linux** with the GPU almost idle
   ([#41](https://github.com/MrPinguimBr/Arcade-GDX/issues/41), found and solved by GotSka81). The game now starts with

@@ -168,6 +168,71 @@ def english_applied():
     return os.path.exists(os.path.join(paths.BACKUP, "manifest.json"))
 
 
+DXVK_DLLS = ("d3d10core.dll", "d3d11.dll", "dxgi.dll")
+DXVK_MARK = "arcadegdx-dxvk.txt"
+
+
+def _dxvk_wanted():
+    import configparser
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        c.read(paths.INI, encoding="utf-8")
+        return c.getint("Video", "WindowsDXVK", fallback=0) == 1
+    except (configparser.Error, ValueError):
+        return False
+
+
+def windows_dxvk():
+    """[Video] WindowsDXVK = 1: run the game's Direct3D 10 on DXVK (Vulkan) on Windows too, as on Linux.
+    Some GPU drivers draw this game wrong in Direct3D 10: on Intel UHD 620 most of the course and all
+    the menus and 2D were missing (#40). DXVK's 32-bit d3d10core/d3d11/dxgi go next to the exe
+    (downloaded once from github.com/doitsujin/dxvk, zlib licence); 0 removes them again.
+    Returns an error message, or None."""
+    game = paths.GAME
+    mark = os.path.join(game, DXVK_MARK)
+    if not _dxvk_wanted():
+        if os.path.exists(mark):
+            for n in DXVK_DLLS + (DXVK_MARK,):
+                try:
+                    os.remove(os.path.join(game, n))
+                except OSError:
+                    pass
+        return None
+    if os.path.exists(mark) and all(os.path.exists(os.path.join(game, n)) for n in DXVK_DLLS):
+        return None
+    import io
+    import json
+    import tarfile
+    try:
+        hdr = {"User-Agent": "ArcadeGDX/" + paths.VERSION}
+        with urllib.request.urlopen(urllib.request.Request(
+                "https://api.github.com/repos/doitsujin/dxvk/releases/latest", headers=hdr),
+                timeout=30, context=ssl_context()) as r:
+            rel = json.load(r)
+        url = next(a["browser_download_url"] for a in rel.get("assets", [])
+                   if a["name"].endswith(".tar.gz") and "native" not in a["name"])
+        with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=120,
+                                    context=ssl_context()) as r:
+            data = r.read()
+        got = {}
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+            for m in t.getmembers():
+                parts = m.name.replace("\\", "/").split("/")
+                if m.isfile() and len(parts) >= 2 and parts[-2] == "x32" and parts[-1] in DXVK_DLLS:
+                    got[parts[-1]] = t.extractfile(m).read()
+        if set(got) != set(DXVK_DLLS):
+            return "The DXVK download didn't have its 32-bit DLLs."
+        for n, b in got.items():
+            with open(os.path.join(game, n), "wb") as f:
+                f.write(b)
+        with open(mark, "w", encoding="utf-8") as f:
+            f.write(f"DXVK {rel.get('tag_name', '?')} from {url}\n"
+                    "Put here by Arcade GDX ([Video] WindowsDXVK = 1). Set it to 0 to remove these DLLs.\n")
+        return None
+    except Exception as e:
+        return f"Couldn't download DXVK ({e}). The game starts with Windows' own Direct3D."
+
+
 def fetch_mod(lo, hi):
     """Downloads the MKDX-English-Mod (Harmmmm) files once, into DATA/cache."""
     if os.path.exists(os.path.join(paths.MOD, "files.csv")):
@@ -470,7 +535,7 @@ def setup_prefix(lo, hi):
     env = paths.wine_env({"XDG_CACHE_HOME": os.path.join(paths.CACHE, "xdg"), "W_OPT_UNATTENDED": "1"})
     os.makedirs(paths.PFX, exist_ok=True)
     progress(lo, "Creating the Wine prefix")
-    if stream(["wineboot", "-i"], env, lo, lo + (hi - lo) * 0.2, "Creating the Wine prefix") != 0:
+    if stream(["wine", "wineboot", "-i"], env, lo, lo + (hi - lo) * 0.2, "Creating the Wine prefix") != 0:
         raise Fail("wineboot failed: Wine couldn't create the prefix.")
     plat.run_quiet(["wineserver", "-w"], env=env)
     progress(lo + (hi - lo) * 0.2, "Installing DirectX 9, VC++ 2010 and DXVK in the prefix (winetricks)")

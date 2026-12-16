@@ -74,7 +74,10 @@ EN = {
     "Manter 16:9 em monitor ultrawide (barras pretas)": "Keep 16:9 on ultrawide monitors (black bars)",
     "Windows, janela sem borda. Num monitor 21:9, 32:9 ou 16:10 a imagem fica 16:9 no meio, em vez de esticada na tela toda.":
         "Windows, borderless window. On a 21:9, 32:9 or 16:10 monitor the picture stays 16:9 in the middle instead of stretched to the whole screen.",
-    "Modo de tela (Windows)": "Screen mode (Windows)", "Botão 1 (Enter do menu de teste)": "Button 1 (test menu Enter)",
+    "Modo de tela (Windows)": "Screen mode (Windows)",
+    "Usar DXVK (Vulkan) no Windows": "Use DXVK (Vulkan) on Windows",
+    "Para quando a imagem sai errada ou faltam menus e partes 2D (visto em placas Intel UHD). Baixado uma vez na próxima vez que o jogo abrir.":
+        "For when the picture is wrong or menus and 2D are missing (seen on Intel UHD graphics). Downloaded once, the next time the game starts.", "Botão 1 (Enter do menu de teste)": "Button 1 (test menu Enter)",
     "Item (botão direito do volante)": "Item (right wheel button)",
     # binding names (config.describe)
     "clique analógico esq.": "left stick click",
@@ -260,5 +263,14 @@ EN = {
         "(the game saves progress at the end of each credit: the credit in progress is lost)",
     "Continuar jogando": "Keep playing",
     "Salvar e sair": "Save and quit",
+    "O jogo grava o Banapass só no fim do crédito (depois da última corrida e da tela de resultado).\n"
+    "\"Sair depois de salvar\" volta ao jogo e fecha sozinho assim que o crédito for gravado.":
+        "The game saves the Banapass only at the end of the credit (after the last race and the results).\n"
+        "\"Quit after saving\" goes back to the game and closes it as soon as the credit is saved.",
+    "Nenhum crédito em andamento com cartão: o progresso já está salvo.":
+        "No credit with a card in progress: your progress is already saved.",
+    "Sair depois de salvar": "Quit after saving",
+    "Sair agora (perde este crédito)": "Quit now (this credit is lost)",
+    "Sair": "Quit",
     "Controle: ◀ ▶ escolhe · A confirma · B continua": "Controller: ◀ ▶ pick · A confirm · B keep playing",
 }

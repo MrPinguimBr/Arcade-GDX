@@ -195,6 +195,10 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`): push a `
   the cabinet's 1360x768 mode, and the loader now adds it. The game runs in a borderless window
   that covers the screen (`[Video] Borderless`). If you still see it, open an issue with
   `recompdata/game/mkdxhook.log`.
+- **Wrong picture, missing menus or 2D on Windows (Intel UHD and others).** Tick *Use DXVK (Vulkan) on
+  Windows* in Controls & Banapass → Video (`[Video] WindowsDXVK = 1`).
+- **Quitting without losing the credit.** The game saves at the end of each credit. In the pause screen
+  (Start + Select) choose *Quit after saving*: the game closes by itself once the credit is saved.
 - **Slowdowns in some courses on Linux.** Since 1.0.21 the game starts with two DXVK settings that
   remove them (`[Video] DxvkTweaks`, thanks GotSka81). Your own `dxvk.conf` in the game folder still works.
 - **Playing between PCs on a LAN.** See [docs/LAN-linking.md](docs/LAN-linking.md) (`[Network] LinkMode`).

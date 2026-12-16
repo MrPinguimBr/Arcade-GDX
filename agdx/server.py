@@ -446,7 +446,11 @@ def pause_worker():
         return
     try:
         pause_game(True)
-        ans = run_popup("pause")
+        ans = run_popup("pause-credit" if UI.get("credit_open") else "pause")
+        if ans == "quit-after-save":
+            UI["quit_after_save"] = True
+            log("pausa: o jogo fecha quando o credito for gravado")
+            return
         if ans == "quit":
             with lock:
                 dst = backup_cards()
@@ -458,6 +462,22 @@ def pause_worker():
     finally:
         pause_game(False)
         popup_lock.release()
+
+
+def credit_mark(handler, opening):
+    """Tracks whether a card's credit is running and not saved yet (getData .. saveData), for the
+    pause screen; after the save, closes the game when the player asked to quit then (#38)."""
+    def h(path, req):
+        r = handler(path, req)
+        UI["credit_open"] = opening
+        if not opening and UI.pop("quit_after_save", False):
+            def later():
+                time.sleep(4)
+                log("credito gravado: fechando o jogo, como pedido na pausa")
+                plat.kill_game()
+            threading.Thread(target=later, daemon=True).start()
+        return r
+    return h
 
 
 def h_ui(kind):
@@ -481,9 +501,9 @@ HANDLERS = {
     "/amid/getAmidInfo_af": h_amid_info,
     "/amid/savePlayer": h_save_player,
     "/amid/getOneTimeAmid": h_onetime_amid,
-    "/judgement/getData": h_judgement_get,
-    "/player/getData": h_player_get,
-    "/player/saveData": h_store("player_save"),
+    "/judgement/getData": credit_mark(h_judgement_get, True),
+    "/player/getData": credit_mark(h_player_get, True),
+    "/player/saveData": credit_mark(h_store("player_save"), False),
     "/avatar/getData": h_default,
 }
 

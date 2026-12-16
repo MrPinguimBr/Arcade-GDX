@@ -167,28 +167,44 @@ class CardPicker(Popup):
 
 
 class PauseBox(Popup):
-    def __init__(self):
+    """credit=True: a card is in and its credit is not saved yet (the game saves only at the end of the
+    credit). Then quitting can wait for that save instead of losing the credit (#38)."""
+    def __init__(self, credit=False):
         super().__init__(tx("Pausa"))
         lay = QVBoxLayout(self)
         t = QLabel("⏸  <b>" + tx("Jogo pausado") + "</b>"); t.setStyleSheet("font-size:28px;"); t.setAlignment(Qt.AlignCenter)
         lay.addWidget(t)
-        info = QLabel(tx("Sair salva o progresso do Banapass antes de fechar o jogo.\n"
-                         "(o jogo grava o progresso no fim de cada crédito: o que foi feito no crédito atual se perde)"))
-        info.setAlignment(Qt.AlignCenter); info.setWordWrap(True); lay.addWidget(info)
+        if credit:
+            msg = tx("O jogo grava o Banapass só no fim do crédito (depois da última corrida e da tela de resultado).\n"
+                     "\"Sair depois de salvar\" volta ao jogo e fecha sozinho assim que o crédito for gravado.")
+        else:
+            msg = tx("Nenhum crédito em andamento com cartão: o progresso já está salvo.")
+        info = QLabel(msg); info.setAlignment(Qt.AlignCenter); info.setWordWrap(True); lay.addWidget(info)
         row = QHBoxLayout()
         b_go = QPushButton("▶  " + tx("Continuar jogando")); b_go.clicked.connect(self.reject)
         b_go.setStyleSheet("QPushButton{background:#1f6fd1;color:white;font-weight:700;}")
-        b_quit = QPushButton("⏏  " + tx("Salvar e sair")); b_quit.clicked.connect(self.quit)
-        b_quit.setStyleSheet("QPushButton{background:#e62828;color:white;font-weight:700;}")
-        row.addWidget(b_go); row.addWidget(b_quit); lay.addLayout(row)
-        self.buttons = [b_go, b_quit]
+        row.addWidget(b_go); self.buttons = [b_go]
+        if credit:
+            b_after = QPushButton("💾  " + tx("Sair depois de salvar")); b_after.clicked.connect(self.quit_after)
+            b_after.setStyleSheet("QPushButton{background:#1f9d55;color:white;font-weight:700;}")
+            b_now = QPushButton("⏏  " + tx("Sair agora (perde este crédito)")); b_now.clicked.connect(self.quit)
+            b_now.setStyleSheet("QPushButton{background:#e62828;color:white;font-weight:700;}")
+            row.addWidget(b_after); row.addWidget(b_now); self.buttons += [b_after, b_now]
+        else:
+            b_quit = QPushButton("⏏  " + tx("Sair")); b_quit.clicked.connect(self.quit)
+            b_quit.setStyleSheet("QPushButton{background:#e62828;color:white;font-weight:700;}")
+            row.addWidget(b_quit); self.buttons.append(b_quit)
+        lay.addLayout(row)
         hint = QLabel(tx("Controle: ◀ ▶ escolhe · A confirma · B continua")); hint.setAlignment(Qt.AlignCenter)
         hint.setStyleSheet("color:#aaa"); lay.addWidget(hint)
         b_go.setDefault(True); b_go.setFocus()
-        self.resize(620, 260)
+        self.resize(840 if credit else 620, 260)
 
     def quit(self):
         self.result_text = "quit"; self.accept()
+
+    def quit_after(self):
+        self.result_text = "quit-after-save"; self.accept()
 
 
 def main(argv=None):
@@ -197,7 +213,7 @@ def main(argv=None):
     app = QApplication([])
     cfgmod.apply_theme(app)
     f = app.font(); f.setPointSize(f.pointSize() + 2); app.setFont(f)
-    w = CardPicker() if mode == "card" else PauseBox()
+    w = CardPicker() if mode == "card" else PauseBox(credit=(mode == "pause-credit"))
     scr = app.primaryScreen().geometry()
     w.move(scr.center() - w.rect().center())
     w.exec()
