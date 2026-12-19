@@ -11,6 +11,20 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### Fixed in 1.0.23
+- **Steam Deck / SteamOS: the game didn't start after the build** ([#42](https://github.com/MrPinguimBr/Arcade-GDX/issues/42)).
+  With only Proton's Wine, Direct3D 10 (`d3d10.dll` → `wined3d.dll`) needs vkd3d DLLs that Proton keeps beside it and
+  copies only into its own prefixes, so the game stopped before its first line. Arcade GDX now copies them into its
+  prefix (also on Play, so existing builds are fixed). In Game Mode it no longer starts a second gamescope inside
+  Steam's. Tested with GE-Proton11-5 and no system Wine.
+- **Grand Prix progress wasn't kept** ([#49](https://github.com/MrPinguimBr/Arcade-GDX/issues/49),
+  [#38](https://github.com/MrPinguimBr/Arcade-GDX/issues/38)): each credit's cup, round and place are now stored in the
+  card, and the next round opens again when you come back, with your best place.
+- **Windows DXVK on older GPU drivers** ([#40](https://github.com/MrPinguimBr/Arcade-GDX/issues/40)): current DXVK
+  needs Vulkan 1.3 and failed with "No adapters found" on older Intel drivers. When its log says so, Arcade GDX switches
+  to DXVK 1.10.3 (Vulkan 1.1) on the next start; `[Video] WindowsDXVK = 2` picks it directly. A newer Intel driver may
+  fix the picture without DXVK.
+
 ### Fixed in 1.0.22
 - **Steam Deck: the build stopped at "Creating the Wine prefix"** with `No such file or directory: 'wineboot'`
   ([#37](https://github.com/MrPinguimBr/Arcade-GDX/issues/37)): Proton has no `wineboot` command, so the prefix is

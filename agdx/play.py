@@ -164,6 +164,8 @@ def play(lang=None, extra=()):
         if got != lang:
             print("The English translation isn't downloaded yet: build again to get it.", flush=True)
     prepare.install_loader()
+    if not paths.WINDOWS:
+        prepare.proton_prefix_dlls()
     clear_boot_limit()
     if paths.WINDOWS:
         missing = prepare.missing_windows_runtimes()
