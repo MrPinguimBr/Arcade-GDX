@@ -172,14 +172,47 @@ DXVK_DLLS = ("d3d10core.dll", "d3d11.dll", "dxgi.dll")
 DXVK_MARK = "arcadegdx-dxvk.txt"
 
 
-def _dxvk_wanted():
+DXVK_OLD = "v1.10.3"      # last DXVK that needs only Vulkan 1.1 (DXVK 2.x and later want Vulkan 1.3)
+DXVK_NO_VK13 = ("Vulkan 1.3 capable setup is required", "No adapters found")
+
+
+def _dxvk_mode():
+    """[Video] WindowsDXVK: 0 off, 1 DXVK (the latest), 2 DXVK 1.10.3 for older GPU drivers."""
     import configparser
     c = configparser.ConfigParser(interpolation=None, strict=False)
     try:
         c.read(paths.INI, encoding="utf-8")
-        return c.getint("Video", "WindowsDXVK", fallback=0) == 1
+        v = c.getint("Video", "WindowsDXVK", fallback=0)
+        return v if v in (0, 1, 2) else 0
     except (configparser.Error, ValueError):
-        return False
+        return 0
+
+
+def _dxvk_wanted():
+    return _dxvk_mode() != 0
+
+
+def _dxvk_failed_vulkan13(game):
+    """True when DXVK's log from the last run says the driver has no Vulkan 1.3 (#40: Intel UHD 620 on
+    driver 101.2145 showed "No adapters found ... Vulkan 1.3 capable setup is required")."""
+    for n in ("MK_AGP3_FINAL_dxgi.log", "MK_AGP3_FINAL_d3d11.log"):
+        try:
+            with open(os.path.join(game, n), encoding="utf-8", errors="replace") as f:
+                t = f.read(200000)
+        except OSError:
+            continue
+        if any(k in t for k in DXVK_NO_VK13):
+            return True
+    return False
+
+
+def _dxvk_installed_tag(mark):
+    try:
+        with open(mark, encoding="utf-8") as f:
+            first = f.readline().split()
+        return first[1] if len(first) >= 2 and first[0] == "DXVK" else None
+    except OSError:
+        return None
 
 
 def windows_dxvk():
@@ -187,10 +220,12 @@ def windows_dxvk():
     Some GPU drivers draw this game wrong in Direct3D 10: on Intel UHD 620 most of the course and all
     the menus and 2D were missing (#40). DXVK's 32-bit d3d10core/d3d11/dxgi go next to the exe
     (downloaded once from github.com/doitsujin/dxvk, zlib licence); 0 removes them again.
-    Returns an error message, or None."""
+    Current DXVK needs a Vulkan 1.3 driver. With 2, or when the last run's DXVK log says the driver
+    has no Vulkan 1.3, DXVK 1.10.3 (Vulkan 1.1) is used instead. Returns an error message, or None."""
     game = paths.GAME
     mark = os.path.join(game, DXVK_MARK)
-    if not _dxvk_wanted():
+    mode = _dxvk_mode()
+    if mode == 0:
         if os.path.exists(mark):
             for n in DXVK_DLLS + (DXVK_MARK,):
                 try:
@@ -198,16 +233,19 @@ def windows_dxvk():
                 except OSError:
                     pass
         return None
-    if os.path.exists(mark) and all(os.path.exists(os.path.join(game, n)) for n in DXVK_DLLS):
+    have = _dxvk_installed_tag(mark) if all(os.path.exists(os.path.join(game, n)) for n in DXVK_DLLS) else None
+    want_old = mode == 2 or have == DXVK_OLD or (have is not None and _dxvk_failed_vulkan13(game))
+    if have and (have == DXVK_OLD) == want_old:
         return None
     import io
     import json
     import tarfile
     try:
         hdr = {"User-Agent": "ArcadeGDX/" + paths.VERSION}
-        with urllib.request.urlopen(urllib.request.Request(
-                "https://api.github.com/repos/doitsujin/dxvk/releases/latest", headers=hdr),
-                timeout=30, context=ssl_context()) as r:
+        api = "https://api.github.com/repos/doitsujin/dxvk/releases/" + (
+            "tags/" + DXVK_OLD if want_old else "latest")
+        with urllib.request.urlopen(urllib.request.Request(api, headers=hdr),
+                                    timeout=30, context=ssl_context()) as r:
             rel = json.load(r)
         url = next(a["browser_download_url"] for a in rel.get("assets", [])
                    if a["name"].endswith(".tar.gz") and "native" not in a["name"])
@@ -225,9 +263,17 @@ def windows_dxvk():
         for n, b in got.items():
             with open(os.path.join(game, n), "wb") as f:
                 f.write(b)
+        for n in ("MK_AGP3_FINAL_dxgi.log", "MK_AGP3_FINAL_d3d11.log"):
+            try:
+                os.remove(os.path.join(game, n))
+            except OSError:
+                pass
         with open(mark, "w", encoding="utf-8") as f:
             f.write(f"DXVK {rel.get('tag_name', '?')} from {url}\n"
-                    "Put here by Arcade GDX ([Video] WindowsDXVK = 1). Set it to 0 to remove these DLLs.\n")
+                    "Put here by Arcade GDX ([Video] WindowsDXVK). Set it to 0 to remove these DLLs.\n")
+        if want_old and mode == 1:
+            print("Your GPU driver has no Vulkan 1.3: using DXVK 1.10.3. A newer GPU driver may also fix "
+                  "the picture without DXVK.", flush=True)
         return None
     except Exception as e:
         return f"Couldn't download DXVK ({e}). The game starts with Windows' own Direct3D."
@@ -505,6 +551,27 @@ def ssl_context():
     return ssl.create_default_context()
 
 
+def proton_prefix_dlls():
+    """With Proton's wine (Steam Deck and others without a system Wine) the prefix needs the vkd3d
+    DLLs that Proton keeps beside it (files/lib/vkd3d). Proton's own launcher copies them into its
+    prefixes; a prefix made with 'wine wineboot' lacks them, so wined3d, d3d10 and the game failed to
+    load with nothing on screen (#42). Copies the missing ones into system32/syswow64."""
+    if not paths.WINE_BIN:
+        return
+    src = os.path.join(os.path.dirname(paths.WINE_BIN), "lib", "vkd3d")
+    win = os.path.join(paths.PFX, "drive_c", "windows")
+    for arch, dst in (("i386-windows", "syswow64"), ("x86_64-windows", "system32")):
+        d_src, d_dst = os.path.join(src, arch), os.path.join(win, dst)
+        if not (os.path.isdir(d_src) and os.path.isdir(d_dst)):
+            continue
+        for n in os.listdir(d_src):
+            if n.lower().endswith(".dll") and not os.path.exists(os.path.join(d_dst, n)):
+                try:
+                    shutil.copy2(os.path.join(d_src, n), os.path.join(d_dst, n))
+                except OSError:
+                    pass
+
+
 def winetricks_cmd():
     w = shutil.which("winetricks")
     if w:
@@ -538,6 +605,7 @@ def setup_prefix(lo, hi):
     if stream(["wine", "wineboot", "-i"], env, lo, lo + (hi - lo) * 0.2, "Creating the Wine prefix") != 0:
         raise Fail("wineboot failed: Wine couldn't create the prefix.")
     plat.run_quiet(["wineserver", "-w"], env=env)
+    proton_prefix_dlls()
     progress(lo + (hi - lo) * 0.2, "Installing DirectX 9, VC++ 2010 and DXVK in the prefix (winetricks)")
     rc = stream(wt + ["-q", *WINETRICKS_VERBS], env, lo + (hi - lo) * 0.2, hi,
                 "Installing DirectX 9, VC++ 2010 and DXVK (winetricks)")

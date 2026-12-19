@@ -196,7 +196,13 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`): push a `
   that covers the screen (`[Video] Borderless`). If you still see it, open an issue with
   `recompdata/game/mkdxhook.log`.
 - **Wrong picture, missing menus or 2D on Windows (Intel UHD and others).** Tick *Use DXVK (Vulkan) on
-  Windows* in Controls & Banapass → Video (`[Video] WindowsDXVK = 1`).
+  Windows* in Controls & Banapass → Video (`[Video] WindowsDXVK = 1`). Current DXVK needs a GPU driver
+  with Vulkan 1.3; on older drivers Arcade GDX switches to DXVK 1.10.3 by itself after the first try
+  (or set `WindowsDXVK = 2`). Updating the GPU driver (Intel's own driver, not the laptop maker's)
+  often fixes the picture without DXVK.
+- **Steam Deck / SteamOS (Proton only, no system Wine).** Fixed in 1.0.23: the game didn't start with
+  Proton's Wine because Direct3D 10 needed vkd3d DLLs that Proton keeps outside the prefix. In Game Mode
+  Arcade GDX no longer starts its own gamescope inside Steam's.
 - **Quitting without losing the credit.** The game saves at the end of each credit. In the pause screen
   (Start + Select) choose *Quit after saving*: the game closes by itself once the credit is saved.
 - **Slowdowns in some courses on Linux.** Since 1.0.21 the game starts with two DXVK settings that
