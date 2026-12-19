@@ -234,34 +234,29 @@ def merge_unlocks(old_save, new_save):
 
 
 def record_grand_prix(card, save_req):
-    """Grand Prix results, kept per (cc, cup, mirror): saveData[7] is the result of this credit's
-    cup [?, cc, cup, mirror, ?, place, ?] and saveData[8] the cups won in it. getData gives them back
-    as its 5th list, 8 ints each [?, cc, cup, mirror, ?, place, ?, won]; the game reads it at
-    0x75CA60 (cc unlocked +0xB90, cup cleared +0xB9C, best place +0x16DC). Without it the cups and
-    trophies were lost every credit (#36)."""
+    """Grand Prix results, kept per (cc, cup, round). saveData[7] is the round played in this credit,
+    [round, cc, cup, ?, ?, place, ?] (checked in memory: clearing round 2 of the first 50cc cup set the
+    player's cleared flag +0xB9C[(cc*5+cup)*4+round] for round index 1 and sent [1, 0, 0, 0, 0, 1, 0]).
+    getData gives them back as its 5th list, 8 ints each [?, cc, cup, round, ?, place, ?, cleared];
+    the game reads it at 0x75CA60 (cc unlocked +0xB90, round cleared +0xB9C, best place +0x16DC).
+    Without it the Grand Prix progress was lost every credit (#36, #49)."""
     try:
         gp = card.setdefault("grand_prix", {})
-        cand = []
         C = save_req[7] if len(save_req) > 7 else None
-        if isinstance(C, list) and len(C) >= 6 and all(isinstance(v, int) for v in C[:6]):
-            cand.append(C)
-        D = save_req[8] if len(save_req) > 8 else None
-        for e in (D if isinstance(D, list) else []):
-            if isinstance(e, list) and len(e) >= 4 and all(isinstance(v, int) for v in e[:4]):
-                cand.append(e)
-        for e in cand:
-            cc, cup, mir = e[1], e[2], e[3]
-            if not (0 <= cc < 6 and 0 <= mir < 4 and 0 <= cup < 1000):
-                continue
-            place = e[5] if len(e) > 5 and isinstance(e[5], int) and 1 <= e[5] <= 6 else 0
-            k = f"{cc},{cup},{mir}"
-            old = gp.get(k)
-            rec = list(old) if old else [0, cc, cup, mir, e[4] if len(e) > 4 and isinstance(e[4], int) else 0, 6, 0, 0]
-            if place and (rec[5] < 1 or place < rec[5]):
-                rec[5] = place
-            if e is not C or (place and place <= 3):
-                rec[7] = 1                                  # cup won (trophy)
-            gp[k] = rec
+        if not (isinstance(C, list) and len(C) >= 6 and all(isinstance(v, int) for v in C[:6])):
+            return
+        rnd, cc, cup = C[0], C[1], C[2]
+        if not (0 <= cc < 6 and 0 <= rnd < 4 and 0 <= cup < 1000):
+            return
+        place = C[5] if 1 <= C[5] <= 8 else 0
+        if not place:
+            return                                   # no result in this credit (not a Grand Prix)
+        k = f"{cc},{cup},{rnd}"
+        rec = list(gp.get(k) or [0, cc, cup, rnd, C[4] if len(C) > 4 else 0, 0, 0, 0])
+        if rec[5] < 1 or place < rec[5]:
+            rec[5] = place
+        rec[7] = 1                                   # round finished: the game unlocks the next one
+        gp[k] = rec
     except Exception as ex:
         log(f"aviso: Grand Prix nao gravado ({ex!r})")
 
@@ -271,7 +266,7 @@ def grand_prix_list(card):
     for rec in (card.get("grand_prix") or {}).values():
         if isinstance(rec, list) and len(rec) == 8 and all(isinstance(v, int) for v in rec):
             r = list(rec)
-            r[5] = r[5] if 1 <= r[5] <= 6 else 6
+            r[5] = r[5] if 1 <= r[5] <= 8 else 6
             out.append(r)
     return out
 
