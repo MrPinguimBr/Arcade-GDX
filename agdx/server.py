@@ -234,40 +234,43 @@ def merge_unlocks(old_save, new_save):
 
 
 def record_grand_prix(card, save_req):
-    """Grand Prix results, kept per (cc, cup, round). saveData[7] is the round played in this credit,
-    [round, cc, cup, ?, ?, place, ?] (checked in memory: clearing round 2 of the first 50cc cup set the
-    player's cleared flag +0xB9C[(cc*5+cup)*4+round] for round index 1 and sent [1, 0, 0, 0, 0, 1, 0]).
-    getData gives them back as its 5th list, 8 ints each [?, cc, cup, round, ?, place, ?, cleared];
-    the game reads it at 0x75CA60 (cc unlocked +0xB90, round cleared +0xB9C, best place +0x16DC).
-    Without it the Grand Prix progress was lost every credit (#36, #49)."""
+    """Grand Prix progress (#36, #49). Each cup has up to 4 rounds. When a round ends the game
+    (0x69F440) keeps the best place in +0x16DC[(cc*5+cup)*4+round] and opens the next round in
+    +0xB9C[...]; saveData[7] carries that result as [place, cc, cup, round, ?, ?, ?] (checked in the
+    player's memory before and after a credit). getData gives the progress back as its 5th list,
+    8 ints each [?, cc, cup, round, ?, place, ?, new], which the game reads at 0x75CA60: the round is
+    opened (+0xB9C) and its best place kept. We keep the best place per (cc, cup, round)."""
     try:
         gp = card.setdefault("grand_prix", {})
         C = save_req[7] if len(save_req) > 7 else None
-        if not (isinstance(C, list) and len(C) >= 6 and all(isinstance(v, int) for v in C[:6])):
+        if not (isinstance(C, list) and len(C) >= 5 and all(isinstance(v, int) for v in C[:5])):
             return
-        rnd, cc, cup = C[0], C[1], C[2]
-        if not (0 <= cc < 6 and 0 <= rnd < 4 and 0 <= cup < 1000):
-            return
-        place = C[5] if 1 <= C[5] <= 8 else 0
-        if not place:
-            return                                   # no result in this credit (not a Grand Prix)
+        place, cc, cup, rnd = C[0], C[1], C[2], C[3]
+        if not (1 <= place <= 8 and 0 <= cc < 6 and 0 <= rnd < 4 and 0 <= cup < 1000):
+            return                                   # no Grand Prix round in this credit
         k = f"{cc},{cup},{rnd}"
-        rec = list(gp.get(k) or [0, cc, cup, rnd, C[4] if len(C) > 4 else 0, 0, 0, 0])
-        if rec[5] < 1 or place < rec[5]:
-            rec[5] = place
-        rec[7] = 1                                   # round finished: the game unlocks the next one
-        gp[k] = rec
+        old = gp.get(k)
+        best = place if not (isinstance(old, list) and len(old) == 8 and 1 <= old[5] <= 8) else min(place, old[5])
+        gp[k] = [0, cc, cup, rnd, C[4], best, 0, 0]
     except Exception as ex:
         log(f"aviso: Grand Prix nao gravado ({ex!r})")
 
 
 def grand_prix_list(card):
-    out = []
-    for rec in (card.get("grand_prix") or {}).values():
-        if isinstance(rec, list) and len(rec) == 8 and all(isinstance(v, int) for v in rec):
-            r = list(rec)
-            r[5] = r[5] if 1 <= r[5] <= 8 else 6
-            out.append(r)
+    """The rounds played, with their best place, and the round after each of them, opened (the
+    game opens it when a round ends)."""
+    out, seen = [], set()
+    recs = [r for r in (card.get("grand_prix") or {}).values()
+            if isinstance(r, list) and len(r) == 8 and all(isinstance(v, int) for v in r)]
+    for r in recs:
+        if not (0 <= r[1] < 6 and 0 <= r[3] < 4):
+            continue
+        out.append([0, r[1], r[2], r[3], r[4], r[5] if 1 <= r[5] <= 8 else 6, 0, 0])
+        seen.add((r[1], r[2], r[3]))
+    for r in recs:
+        if 0 <= r[1] < 6 and 0 <= r[3] < 3 and 1 <= r[5] <= 8 and (r[1], r[2], r[3] + 1) not in seen:
+            out.append([0, r[1], r[2], r[3] + 1, r[4], 6, 0, 0])
+            seen.add((r[1], r[2], r[3] + 1))
     return out
 
 

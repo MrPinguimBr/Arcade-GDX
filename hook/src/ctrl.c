@@ -122,6 +122,22 @@ void promo_tick(void) {
             if (n) { static int c; if (c++ < 10) hlog("teste: %d karts marcados (P=%p)", n, P); }
         }
     }
+    {   static int pd = -1; static DWORD plast;                 // debug: MKDX_DUMPP=1 saves the player block every 5 s
+        if (pd < 0) { char e[4]; pd = GetEnvironmentVariableA("MKDX_DUMPP", e, sizeof e) > 0; }
+        if (pd && GetTickCount() - plast > 5000) {
+            plast = GetTickCount();
+            uint8_t *P = *(uint8_t**)EVA(0xEAEE5C);
+            if (P && !IsBadReadPtr(P, 0x2800)) {
+                char fn[MAX_PATH]; static int seq;
+                snprintf(fn, sizeof fn, "%.*spdump", (int)(strrchr(g_ini, '\\') - g_ini + 1), g_ini);
+                CreateDirectoryA(fn, NULL);
+                SYSTEMTIME t; GetLocalTime(&t);
+                snprintf(fn + strlen(fn), sizeof fn - strlen(fn), "\\%04d_%02d%02d%02d.bin", seq++, t.wHour, t.wMinute, t.wSecond);
+                HANDLE h = CreateFileA(fn, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+                if (h != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(h, P, 0x2800, &w, NULL); CloseHandle(h); }
+            }
+        }
+    }
     {   static int dump = -1; static DWORD last;
         if (dump < 0) { char e[4]; dump = GetEnvironmentVariableA("MKDX_DUMPKART", e, sizeof e) > 0; }
         if (dump && seq_cur_id() == 19 && GetTickCount() - last > 4000) {

@@ -59,13 +59,24 @@ def linux_cmd():
     # The game runs full screen at 1360x768. Without help, Wine changes the monitor's mode and an
     # Alt+Tab leaves the picture stuck in the top-left corner. Inside gamescope the game sees a real
     # 1360x768 screen and gamescope scales it to the whole monitor.
-    if option("Gamescope", 1) == 1 and shutil.which("gamescope") and os.environ.get("ARCADEGDX_NO_GAMESCOPE") != "1":
+    if (option("Gamescope", 1) == 1 and shutil.which("gamescope") and os.environ.get("ARCADEGDX_NO_GAMESCOPE") != "1"
+            and not inside_gamescope()):
         gs = ["gamescope", "-w", "1360", "-h", "768"]
         size = screen_size()
         if size:
             gs += ["-W", str(size[0]), "-H", str(size[1])]
         cmd = gs + ["-f", "-S", "fit", "--"] + cmd
     return cmd, paths.wine_env(dxvk_env())
+
+
+def inside_gamescope():
+    """Already running in a gamescope session: SteamOS Game Mode, or a Steam shortcut with gamescope.
+    A second gamescope inside it fails ("Creating swapchain for non-Gamescope swapchain. Hooking has
+    failed somewhere!") and the game never shows (#42), and gamescope already gives the game its own
+    screen there."""
+    e = os.environ
+    return bool(e.get("GAMESCOPE_WAYLAND_DISPLAY") or e.get("XDG_CURRENT_DESKTOP", "").lower() == "gamescope"
+                or e.get("SteamGamepadUI") == "1" or e.get("SteamDeck") == "1" and e.get("XDG_CURRENT_DESKTOP", "") == "")
 
 
 # DXVK settings for this game (#41, found by GotSka81): with the defaults some course sections (Splash
