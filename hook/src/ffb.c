@@ -2,14 +2,18 @@
 //
 // The game creates no DirectInput force effects at all. On the cabinet every force goes to the STR
 // board as a 10-byte frame, about every 10 ms (decoded by mitch030504):
-//   FF FF <pos lo> <pos hi, 6 bits> <vibration> 00 <force> 00 <aux, signed> 00
-// pos is the steering position the game wants (0 left, 0x200 centre, 0x3FF right); vibration and force
-// are 0..127; aux is a signed square wave (bumps, hits). The game only sends these frames when force
-// feedback is on in its Test Mode (Game settings).
+//   FF FF <pos lo> <pos hi, 6 bits> <resistance> 00 <hold> 00 <shake, signed> 00
+// pos is the steering position the game wants (0 left, 0x200 centre, 0x3FF right). From the game's code:
+//   resistance 0..127: 40..45 while nothing happens (0x5F6220), 0 in the strong shake (0x76B020), so
+//              it is not a vibration; how heavy the wheel turns (inferred)
+//   hold       0..127: 25..30 while nothing happens; its spring effect raises it (0x76AF20). How hard
+//              the wheel is pulled to pos (inferred)
+//   shake      signed: changes sign every few frames (0x76B020); this is what shakes the wheel
+// The game only sends these frames when force feedback is on in its Test Mode (Game settings).
 //
 // Here those frames drive three DirectInput effects on the first wheel or pad that has force feedback:
-// a spring that pulls the wheel towards pos, a constant force (force and aux) and a sine (vibration).
-// This is a mapping chosen for PC wheels, not the cabinet motor's own units.
+// a damper (resistance), a spring towards pos (hold) and a constant force (shake). How strong each one
+// is was chosen for PC wheels, not taken from the cabinet motor.
 //   [Options] ForceFeedback = 1 (0 off) · ForceFeedbackStrength = 100 (percent)
 //             ForceFeedbackDevice = part of the device name (empty = the first one with force feedback)
 #define DIRECTINPUT_VERSION 0x0800
@@ -18,15 +22,15 @@
 #include <string.h>
 #include <stdlib.h>
 
-static volatile LONG f_pos = 0x200, f_vib, f_force, f_aux, f_seq;
+static volatile LONG f_pos = 0x200, f_resist, f_hold, f_shake, f_seq;
 static int ffb_on = -1;
 
 void ffb_frame(const uint8_t *b, DWORD n) {
     if (n < 10 || b[0] != 0xFF || b[1] != 0xFF) return;
     f_pos = b[2] | ((b[3] & 0x3F) << 8);
-    f_vib = b[4] & 0x7F;
-    f_force = b[6] & 0x7F;
-    f_aux = (int8_t)b[8];
+    f_resist = b[4] & 0x7F;
+    f_hold = b[6] & 0x7F;
+    f_shake = (int8_t)b[8];
     InterlockedIncrement(&f_seq);
 }
 
@@ -110,14 +114,14 @@ static DWORD WINAPI ffb_thread(void *unused) {
     hr = IDirectInputDevice8_Acquire(dev);
     DICONSTANTFORCE cf = { 0 };
     DICONDITION sp; memset(&sp, 0, sizeof sp);
-    sp.lPositiveCoefficient = sp.lNegativeCoefficient = 0; sp.dwPositiveSaturation = sp.dwNegativeSaturation = DI_FFNOMINALMAX;
-    DIPERIODIC pe; memset(&pe, 0, sizeof pe); pe.dwPeriod = 50000;
+    sp.dwPositiveSaturation = sp.dwNegativeSaturation = DI_FFNOMINALMAX;
+    DICONDITION da = sp;
     IDirectInputEffect *fx_sp = make(dev, &GUID_Spring, &sp, sizeof sp, INFINITE);
+    IDirectInputEffect *fx_da = make(dev, &GUID_Damper, &da, sizeof da, INFINITE);
     IDirectInputEffect *fx_cf = make(dev, &GUID_ConstantForce, &cf, sizeof cf, INFINITE);
-    IDirectInputEffect *fx_pe = make(dev, &GUID_Sine, &pe, sizeof pe, INFINITE);
-    hlog("force feedback: %s (acquire %08lx; mola %s, forca constante %s, vibracao %s; forca %d%%)", c.name, hr,
-         fx_sp ? "ok" : "nao", fx_cf ? "ok" : "nao", fx_pe ? "ok" : "nao", strength);
-    if (!fx_sp && !fx_cf && !fx_pe) return 0;
+    hlog("force feedback: %s (acquire %08lx; mola %s, amortecedor %s, forca constante %s; forca %d%%)", c.name, hr,
+         fx_sp ? "ok" : "nao", fx_da ? "ok" : "nao", fx_cf ? "ok" : "nao", strength);
+    if (!fx_sp && !fx_da && !fx_cf) return 0;
     LONG last_seq = -1; DWORD last_frame = GetTickCount(); int idle = 0;
     for (;;) {
         Sleep(16);
@@ -125,25 +129,22 @@ static DWORD WINAPI ffb_thread(void *unused) {
         if (seq == last_seq) {
             // no frames (menus, game closed the port): let the wheel go after half a second
             if (!idle && GetTickCount() - last_frame > 500) {
-                DICONDITION z = sp; z.lPositiveCoefficient = z.lNegativeCoefficient = 0; set_spec(fx_sp, &z, sizeof z);
-                DICONSTANTFORCE zc = { 0 }; set_spec(fx_cf, &zc, sizeof zc);
-                DIPERIODIC zp = pe; zp.dwMagnitude = 0; set_spec(fx_pe, &zp, sizeof zp);
+                set_spec(fx_sp, &sp, sizeof sp);
+                set_spec(fx_da, &da, sizeof da);
+                set_spec(fx_cf, &cf, sizeof cf);
                 idle = 1;
             }
             continue;
         }
         last_seq = seq; last_frame = GetTickCount(); idle = 0;
-        LONG pos = f_pos - 0x200, vib = f_vib, force = f_force, aux = f_aux;
-        // spring towards the position the game asks for, stiffer the further from the centre it is
-        DICONDITION s = sp;
-        s.lOffset = clampl(pos * 10000 / 0x200, -10000, 10000);
-        s.lPositiveCoefficient = s.lNegativeCoefficient = clampl((2500 + labs(pos) * 5000 / 0x200) * strength / 100, 0, 10000);
+        DICONDITION s = sp, d = da;
+        s.lOffset = clampl((f_pos - 0x200) * 10000 / 0x200, -10000, 10000);
+        s.lPositiveCoefficient = s.lNegativeCoefficient = clampl(f_hold * 10000 / 127 * strength / 100, 0, 10000);
         set_spec(fx_sp, &s, sizeof s);
-        LONG side = pos > 0 ? 1 : pos < 0 ? -1 : 0;
-        cf.lMagnitude = clampl((side * force * 7000 / 127 + aux * 1500 / 127) * strength / 100, -10000, 10000);
-        set_spec(fx_cf, &cf, sizeof cf);
-        DIPERIODIC p = pe; p.dwMagnitude = (DWORD)clampl(vib * 7000 / 127 * strength / 100, 0, 10000);
-        set_spec(fx_pe, &p, sizeof p);
+        d.lPositiveCoefficient = d.lNegativeCoefficient = clampl(f_resist * 7000 / 127 * strength / 100, 0, 10000);
+        set_spec(fx_da, &d, sizeof d);
+        DICONSTANTFORCE f = { clampl(f_shake * 10000 / 127 * strength / 100, -10000, 10000) };
+        set_spec(fx_cf, &f, sizeof f);
     }
     return 0;
 }
