@@ -116,6 +116,7 @@ release in case your system has none, and so does cabextract (for SteamOS, which
 | Touch Banapass card | F3 | LB |
 | Pause (keep playing / save and quit) | Enter + 5 | Start + Select |
 | Test / Service (operator menu) | F1 / F2 | — |
+| Test menu: move / enter | W, S / Q | D-pad / B |
 
 Change them in **Controls & Banapass** (`ArcadeGDX --config`).
 

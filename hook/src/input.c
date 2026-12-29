@@ -389,6 +389,21 @@ void input_poll(input_state *s) {
         if (t > 3000 && t % 3000 < 400) on[A_CARD] = 1;
         if (t > 170000) { DWORD ph = (t - 170000) % 1500; if (ph < 200) on[A_ITEM] = 1; val[A_GAS] = 1; }
     }
+    // test script (environment MKDX_SCRIPT="ms:Action:hold_ms,..." from the first poll, e.g. "45000:Test:300")
+    {   static int nsc = -1; static struct { DWORD at, hold; int a; } sc[64];
+        if (nsc < 0) {
+            char e[2048]; nsc = 0;
+            if (GetEnvironmentVariableA("MKDX_SCRIPT", e, sizeof e) > 0)
+                for (char *t = strtok(e, ", "); t && nsc < 64; t = strtok(NULL, ", ")) {
+                    char nm[32] = ""; unsigned at = 0, hold = 200;
+                    if (sscanf(t, "%u:%31[^:]:%u", &at, nm, &hold) < 2) continue;
+                    for (int a = 0; a < A_COUNT; a++) if (!_stricmp(nm, anames[a])) { sc[nsc].at = at; sc[nsc].hold = hold; sc[nsc].a = a; nsc++; }
+                }
+            if (nsc) hlog("MKDX_SCRIPT: %d passos", nsc);
+        }
+        DWORD t = GetTickCount() - t0;
+        for (int k = 0; k < nsc; k++) if (t >= sc[k].at && t < sc[k].at + sc[k].hold) { on[sc[k].a] = 1; val[sc[k].a] = 1; }
+    }
     if (autoplay) {
         DWORD t = GetTickCount() - t0;
         if (t % 8000 < 300) on[A_COIN] = 1;
