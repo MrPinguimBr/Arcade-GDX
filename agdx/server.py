@@ -342,24 +342,48 @@ def h_onetime_amid(path, req):
     return [0, int(c["amid"]) if c and c.get("amid") else STATE["onetime"]]
 
 
+# judgement/getData's four lists of lifetime counts: [ids..., counts...] per row, and how many of each id the
+# game has. It writes the rows into its tables without a check (0x75D4E0), so no other id may reach it.
+COUNTS = (("characters", 3, (20, 4)),   # [character, variant, races]
+          ("karts", 2, (30,)),          # [kart, races]
+          ("items", 2, (134,)),         # [item, races]; an empty item slot is saved as -1
+          ("rivals", 4, (20,)))         # [character, 0, hits given, hits taken]
+
+
+def valid_counts(rows, size, ids):
+    return [r for r in rows if len(r) == size and all(type(v) is int and v >= 0 for v in r)
+            and all(v < n for v, n in zip(r, ids))]
+
+
 def h_judgement_save(path, req):
     """Keeps the player's best place in each of the 50 areas of the conquest mode (judgement/saveData's
-    data[7], one digit each). "Quit after saving" closes the game before it sends this; it then comes as
-    saveDataDl at the next start, before any card is read, so the card is found by its AMID."""
+    data[7], one digit each) and the lifetime counts behind the titles for 10, 20, 30, 100... races with a
+    character, kart or item. The game sends new totals, not what this credit added (0x470660).
+    "Quit after saving" closes the game before it sends this; it then comes as saveDataDl at the next
+    start, before any card is read, so the card is found by its AMID."""
     c = find_card(amid=req[0]) if req[0] > 0 else None      # -1: a guest
-    if c is not None and re.fullmatch("[1-6]{50}", str(req[4][7])):
-        c["area_places"] = req[4][7]
-        save_card(c)
+    if c is None:
+        return [0]
+    d = req[4]
+    if re.fullmatch("[1-6]{50}", str(d[7])):
+        c["area_places"] = d[7]
+    counts = c.setdefault("counts", {})
+    for (name, size, ids), rows in zip(COUNTS, ([d[0:3]], [d[3:5]], d[5], d[6])):
+        merged = {tuple(r[:len(ids)]): r for r in counts.get(name, []) + valid_counts(rows, size, ids)}
+        counts[name] = list(merged.values())
+    save_card(c)
     return [0]
 
 
 def h_judgement_get(path, req):
-    # [0, [list, list, list, list, "50 digits"]]: the game turns each of the 50 characters into a
-    # number, so that field must be digits (a missing one became "error" and closed the game).
+    # [0, [characters, karts, items, rivals, "50 digits"]]: the game turns each of the 50 characters into
+    # a number, so that field must be digits (a missing one became "error" and closed the game).
     # A plain "0" means none yet: the game starts every area at place 6 (0x675F60). Fifty zeros were
     # better than any place, so no win in an area ever counted.
-    c = current_card()
-    return [0, [[], [], [], [], (c or {}).get("area_places", "0")]]
+    c = current_card() or {}
+    counts = c.get("counts", {})
+    return [0, [valid_counts(counts.get(name, []), size, ids) for name, size, ids in COUNTS]
+            + [c.get("area_places", "0")]]
 
 
 def h_default(path, req):

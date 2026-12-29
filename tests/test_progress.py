@@ -85,11 +85,22 @@ class Progress(unittest.TestCase):
         server.STATE["card"] = ACCESS
         self.assertEqual(get(), "12" + "6" * 48)
 
+    def test_counts_for_titles(self):
+        get = lambda: server.HANDLERS["/judgement/getData"]("", [])[1][:4]
+        put = lambda *d: server.HANDLERS["/judgement/saveData"]("", [100001, "1", 0, "", [*d, "6" * 50]])
+        self.assertEqual(get(), [[], [], [], []])
+        put(0, 1, 9, 4, 3, [[7, 2], [-1, 5]], [[1, 0, 99, 4]])      # -1: an empty item slot
+        put(0, 1, 10, 5, 1, [[7, 3], [8, 1]], [[1, 0, 101, 4], [2, 0, 1, 0]])
+        self.assertEqual(get(), [[[0, 1, 10]], [[4, 3], [5, 1]], [[7, 3], [8, 1]], [[1, 0, 101, 4], [2, 0, 1, 0]]])
+        put(20, 0, 1, 30, 1, [[134, 1]], [[20, 0, 1, 1]])           # past the end of the game's tables
+        self.assertEqual(get()[0], [[0, 1, 10]])
+        self.assertEqual([len(x) for x in get()], [1, 2, 2, 2])
+
     def test_guest_does_not_write_to_a_new_card(self):
         with open(os.path.join(server.CARDS, "card.json"), "w", encoding="utf-8") as f:
             json.dump({"access_code": ACCESS}, f)           # made in the window, no player yet
         server.HANDLERS["/judgement/saveData"]("", [-1, "1", 0, "", [0, 0, 0, 0, 0, [], [], "1" * 50]])
-        self.assertNotIn("area_places", server.load_cards()[0])
+        self.assertEqual(server.load_cards()[0].keys() & {"area_places", "counts"}, set())
 
 
 if __name__ == "__main__":
