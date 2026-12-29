@@ -170,8 +170,11 @@ def h_player_get(path, req):
             if not str(P[0]).strip("0"): P[0] = c["access_code"]
             if not P[1] and c.get("amid"): P[1] = int(c["amid"])
             if not P[3]: P[3] = "1"
+            if "grand_prix_rounds" not in c:         # card of 1.0.24 or older: its last race can still be read
+                record_grand_prix(c, c["data"]["player_save"])
+                save_card(c)
             rec[3] = grand_prix_list(c)
-            log(f"progresso carregado: {c.get('player_name', '?')} ({len(rec[3])} copas do Grand Prix)")
+            log(f"progresso carregado: {c.get('player_name', '?')} ({len(rec[3])} rodadas do Grand Prix)")
             return [0] + rec
     return [0]
 
@@ -233,44 +236,42 @@ def merge_unlocks(old_save, new_save):
             pass
 
 
+GP_CUPS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 21}     # cup ids of the game (table at 0x992544)
+
+
 def record_grand_prix(card, save_req):
-    """Grand Prix progress (#36, #49). Each cup has up to 4 rounds. When a round ends the game
-    (0x69F440) keeps the best place in +0x16DC[(cc*5+cup)*4+round] and opens the next round in
-    +0xB9C[...]; saveData[7] carries that result as [place, cc, cup, round, ?, ?, ?] (checked in the
-    player's memory before and after a credit). getData gives the progress back as its 5th list,
-    8 ints each [?, cc, cup, round, ?, place, ?, new], which the game reads at 0x75CA60: the round is
-    opened (+0xB9C) and its best place kept. We keep the best place per (cc, cup, round)."""
+    """Grand Prix progress (#36, #49, #51, #54), as 1.18.16 writes it (0x707CA0):
+
+      saveData[6] = [mode, 0, class, cup, round, variant]   the race just played; mode 0 = Grand Prix
+      saveData[7] = [best place, help, ...]                 then the round it opened, or five zeros
+
+    help (0..3) is how much easier the game makes this round: +1 after missing the podium, -2 after
+    a podium (0x754A1F, 0x6A0D30), so the last value counts, not the highest. Up to 1.0.24 it was read
+    as the class, so the old "grand_prix" entries of a card are wrong and are not used any more."""
     try:
-        gp = card.setdefault("grand_prix", {})
-        C = save_req[7] if len(save_req) > 7 else None
-        if not (isinstance(C, list) and len(C) >= 5 and all(isinstance(v, int) for v in C[:5])):
+        gp = card.setdefault("grand_prix_rounds", {})
+        B, C = save_req[6], save_req[7]
+        if not all(isinstance(v, int) for v in B[:6] + C[:2]):
             return
-        place, cc, cup, rnd = C[0], C[1], C[2], C[3]
-        if not (1 <= place <= 8 and 0 <= cc < 6 and 0 <= rnd < 4 and 0 <= cup < 1000):
+        mode, _, cc, cup, rnd, variant = B[:6]
+        place, easier = C[:2]
+        if mode != 0 or not (1 <= place <= 8 and 0 <= cc < 6 and 0 <= rnd < 4 and cup in GP_CUPS):
             return                                   # no Grand Prix round in this credit
         k = f"{cc},{cup},{rnd}"
-        old = gp.get(k)
-        best = place if not (isinstance(old, list) and len(old) == 8 and 1 <= old[5] <= 8) else min(place, old[5])
-        gp[k] = [0, cc, cup, rnd, C[4], best, 0, 0]
+        best = min(place, gp[k][5]) if k in gp else place
+        gp[k] = [0, cc, cup, rnd, variant, best, easier, 0]
     except Exception as ex:
         log(f"aviso: Grand Prix nao gravado ({ex!r})")
 
 
 def grand_prix_list(card):
-    """The rounds played, with their best place, and the round after each of them, opened (the
-    game opens it when a round ends)."""
-    out, seen = [], set()
-    recs = [r for r in (card.get("grand_prix") or {}).values()
-            if isinstance(r, list) and len(r) == 8 and all(isinstance(v, int) for v in r)]
-    for r in recs:
-        if not (0 <= r[1] < 6 and 0 <= r[3] < 4):
-            continue
-        out.append([0, r[1], r[2], r[3], r[4], r[5] if 1 <= r[5] <= 8 else 6, 0, 0])
-        seen.add((r[1], r[2], r[3]))
-    for r in recs:
-        if 0 <= r[1] < 6 and 0 <= r[3] < 3 and 1 <= r[5] <= 8 and (r[1], r[2], r[3] + 1) not in seen:
-            out.append([0, r[1], r[2], r[3] + 1, r[4], 6, 0, 0])
-            seen.add((r[1], r[2], r[3] + 1))
+    """getData's 5th list (read at 0x75CA60): the rounds played, and the round after each podium,
+    opened and not played yet (place 6), as the game opens it when a race ends (0x69F170)."""
+    gp = card.get("grand_prix_rounds") or {}
+    out = [list(r) for r in gp.values()]
+    for _, cc, cup, rnd, variant, best, _, _ in gp.values():
+        if best <= 3 and rnd < 3 and f"{cc},{cup},{rnd + 1}" not in gp:
+            out.append([0, cc, cup, rnd + 1, variant, 6, 0, 0])
     return out
 
 
@@ -341,10 +342,24 @@ def h_onetime_amid(path, req):
     return [0, int(c["amid"]) if c and c.get("amid") else STATE["onetime"]]
 
 
+def h_judgement_save(path, req):
+    """Keeps the player's best place in each of the 50 areas of the conquest mode (judgement/saveData's
+    data[7], one digit each). "Quit after saving" closes the game before it sends this; it then comes as
+    saveDataDl at the next start, before any card is read, so the card is found by its AMID."""
+    c = find_card(amid=req[0]) if req[0] > 0 else None      # -1: a guest
+    if c is not None and re.fullmatch("[1-6]{50}", str(req[4][7])):
+        c["area_places"] = req[4][7]
+        save_card(c)
+    return [0]
+
+
 def h_judgement_get(path, req):
     # [0, [list, list, list, list, "50 digits"]]: the game turns each of the 50 characters into a
-    # number, so that field must be digits (a missing one became "error" and closed the game)
-    return [0, [[], [], [], [], "0" * 50]]
+    # number, so that field must be digits (a missing one became "error" and closed the game).
+    # A plain "0" means none yet: the game starts every area at place 6 (0x675F60). Fifty zeros were
+    # better than any place, so no win in an area ever counted.
+    c = current_card()
+    return [0, [[], [], [], [], (c or {}).get("area_places", "0")]]
 
 
 def h_default(path, req):
@@ -500,6 +515,8 @@ HANDLERS = {
     "/amid/savePlayer": h_save_player,
     "/amid/getOneTimeAmid": h_onetime_amid,
     "/judgement/getData": credit_mark(h_judgement_get, True),
+    "/judgement/saveData": h_judgement_save,
+    "/judgement/saveDataDl": h_judgement_save,
     "/player/getData": credit_mark(h_player_get, True),
     "/player/saveData": credit_mark(h_store("player_save"), False),
     "/avatar/getData": h_default,
