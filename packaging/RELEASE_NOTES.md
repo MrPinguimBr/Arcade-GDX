@@ -11,6 +11,23 @@ Linux needs `wine`, `winetricks` and `cabextract` (`gamescope` optional). Window
 [Visual C++ 2010 Redistributable **x86**](https://www.microsoft.com/download/details.aspx?id=26999) and the
 [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/download/details.aspx?id=8109). See the README for everything else.
 
+### New in 1.0.24 (from mitch030504's reverse engineering, thanks!)
+- **Force feedback** ([#20](https://github.com/MrPinguimBr/Arcade-GDX/issues/20)): the wheel motor board on COM1 now
+  answers like the real one (`C01` once, then `E00`), so the game sends its force frames, and Arcade GDX plays them on
+  the first wheel or pad with force feedback (a spring towards the position the game wants, a constant force and a
+  vibration). Options: `[Options] ForceFeedback`, `ForceFeedbackStrength`, `ForceFeedbackDevice`. The game only sends
+  forces when force feedback is on in its Test Mode.
+- **Wheels and joysticks read through winmm came back under Wine** ([#43](https://github.com/MrPinguimBr/Arcade-GDX/issues/43)):
+  hiding controllers from the game's DirectInput also hid them from Wine's winmm joystick API in the same process. The
+  hook now goes into a copy of the DirectInput table that only the game's own object uses.
+- **Wheel and pedals in the game's own calibration** ([#19](https://github.com/MrPinguimBr/Arcade-GDX/issues/19)):
+  wheel centre `0x7FFF` (span `0x0FFE..0xF000`), pedals `0xA000` released to `0xD000` pressed. `[Analog]
+  GuestCalibration = 0` brings back the old mapping.
+- **Card write after a race** ([#21](https://github.com/MrPinguimBr/Arcade-GDX/issues/21)): the reader now calls the
+  game back when it asks to write the link to the card, instead of leaving that write in flight.
+- **JVS** ([#24](https://github.com/MrPinguimBr/Arcade-GDX/issues/24)): the `0x70` sub-commands `05`, `15` and `16`
+  are answered as the real board does.
+
 ### Fixed in 1.0.23
 - **Steam Deck / SteamOS: the game didn't start after the build** ([#42](https://github.com/MrPinguimBr/Arcade-GDX/issues/42)).
   With only Proton's Wine, Direct3D 10 (`d3d10.dll` → `wined3d.dll`) needs vkd3d DLLs that Proton keeps beside it and

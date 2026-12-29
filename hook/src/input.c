@@ -35,7 +35,7 @@ typedef struct { int type, dev, idx, dir, mode; } binding;
 static binding binds[A_COUNT][MAXB];
 static int nbinds[A_COUNT];
 
-static int ch_steer, ch_gas, ch_brake, deadzone_pct, steer_sens, only_focus, inv_gas, inv_brake;
+static int ch_steer, ch_gas, ch_brake, deadzone_pct, steer_sens, only_focus, inv_gas, inv_brake, guest_cal;
 static int map_byte[A_COUNT], map_bit[A_COUNT];
 static FILETIME ini_time;
 static CRITICAL_SECTION cfg_cs; static int sony_pads = -1;
@@ -143,6 +143,7 @@ void config_load(void) {
     only_focus = cfg_int("General", "InputOnlyWhenFocused", 1);
     inv_gas = cfg_int("Analog", "InvertGas", 0);
     inv_brake = cfg_int("Analog", "InvertBrake", 0);
+    guest_cal = cfg_int("Analog", "GuestCalibration", 1);
     // bits JVS (byte0: b7 Start b6 Service b5 Up b4 Down b3 Left b2 Right b1 Push1 b0 Push2; byte1: b7 Push3 ...)
     // No teste de I/O do jogo: 1.5 e 1.4 = botoes de item (esquerdo e direito do volante), 1.1 = botao
     // Mario, 0.1 = Enter do menu de teste (issue #4).
@@ -437,11 +438,26 @@ void input_poll(input_state *s) {
     if (kb_steer < target) kb_steer = kb_steer + step > target ? target : kb_steer + step;
     else if (kb_steer > target) kb_steer = kb_steer - step < target ? target : kb_steer - step;
     int steer = has_full ? (int)(steer_full * 32767) : kb_steer;
-    int sv = 0x8000 + steer; if (sv < 0) sv = 0; if (sv > 0xFFFF) sv = 0xFFFF;
-    int gv = (int)(val[A_GAS] * 0xFFFF), bv = (int)(val[A_BRAKE] * 0xFFFF);
-    if (inv_gas) gv = 0xFFFF - gv;
-    if (inv_brake) bv = 0xFFFF - bv;
-    for (int k = 0; k < 8; k++) s->analog[k] = 0x8000;
+    if (steer < -32767) steer = -32767; if (steer > 32767) steer = 32767;
+    float gp = val[A_GAS], bp = val[A_BRAKE];
+    if (gp < 0) gp = 0; if (gp > 1) gp = 1; if (bp < 0) bp = 0; if (bp > 1) bp = 1;
+    if (inv_gas) gp = 1 - gp;
+    if (inv_brake) bp = 1 - bp;
+    int sv, gv, bv, idle;
+    if (guest_cal) {
+        // The game's own analog calibration (#19, found by mitch030504): the wheel spans 0x0FFE..0xF000
+        // with its centre at exactly 0x7FFF (0x8000 is off-centre for the game), and the pedals span
+        // 0xA000 (released) .. 0xD000 (pressed). Idle channels sit at 0x7FFF.
+        sv = 0x7FFF + (int)((long long)steer * 0x7001 / 32767);
+        gv = 0xA000 + (int)(gp * 0x3000 + 0.5f);
+        bv = 0xA000 + (int)(bp * 0x3000 + 0.5f);
+        idle = 0x7FFF;
+    } else {                                     // [Analog] GuestCalibration = 0: the mapping before 1.0.24
+        sv = 0x8000 + steer; if (sv > 0xFFFF) sv = 0xFFFF;
+        gv = (int)(gp * 0xFFFF); bv = (int)(bp * 0xFFFF);
+        idle = 0x8000;
+    }
+    for (int k = 0; k < 8; k++) s->analog[k] = idle;
     s->analog[ch_steer & 7] = sv;
     s->analog[ch_gas & 7] = gv;
     s->analog[ch_brake & 7] = bv;

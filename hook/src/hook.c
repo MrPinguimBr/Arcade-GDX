@@ -85,6 +85,9 @@ int iat_hook_ord(HMODULE mod, const char *dll, WORD ordinal, void *repl, void **
 // ---------------------------------------------------------------- serial (JVS em COM3)
 static HANDLE g_jvs_handle;   // handle falso devolvido para COM3
 static HANDLE g_str_handle;   // handle falso para a STR PCB (motor do volante)
+static volatile LONG g_str_reads;
+void ffb_frame(const uint8_t *b, DWORD n);
+void ffb_start(void);
 static int g_str_port = 1;
 #define IS_FAKE(h) ((h) && ((h) == g_jvs_handle || (h) == g_str_handle))
 
@@ -119,6 +122,7 @@ static HANDLE WINAPI h_CreateFileA(LPCSTR name, DWORD acc, DWORD share, LPSECURI
         }
         if (num == g_str_port) {
             if (!g_str_handle) g_str_handle = CreateEventA(NULL, FALSE, FALSE, NULL);
+            g_str_reads = 0;            // each open starts with the "steering ready" reply
             hlog("CreateFileA(%s) -> STR PCB emulada (%p)", name, g_str_handle);
             return g_str_handle;
         }
@@ -192,6 +196,7 @@ static BOOL WINAPI h_WriteFileEx(HANDLE h, LPCVOID buf, DWORD n, LPOVERLAPPED ov
             for (DWORD i = 0; i < n && o < 120; i++) o += sprintf(t + o, "%02X ", b[i]);
             hlog("STR <- %s", t); str_logged++;
         }
+        if (n == 10) { ffb_frame(buf, n); ffb_start(); }
         complete_later(fn, ov, n);
         return TRUE;
     }
@@ -199,9 +204,12 @@ static BOOL WINAPI h_WriteFileEx(HANDLE h, LPCVOID buf, DWORD n, LPOVERLAPPED ov
 }
 static BOOL WINAPI h_ReadFileEx(HANDLE h, LPVOID buf, DWORD n, LPOVERLAPPED ov, LPOVERLAPPED_COMPLETION_ROUTINE fn) {
     if (h && h == g_str_handle) {
-        static const char reply[] = "C01";
+        // The board answers "C01" (steering ready) once, then "E00" (healthy) on every later read (#20,
+        // decoded by mitch030504). Only C01 sets the ready flag the boot check reads; E00 keeps the
+        // board healthy, and the game then sends its force frames (if force feedback is on in Test Mode).
+        const char *reply = InterlockedIncrement(&g_str_reads) == 1 ? "C01" : "E00";
         DWORD k = n < 3 ? n : 3;
-        static int said; if (said++ < 5) hlog("STR -> C01 (leitura de %d bytes)", (int)n);
+        static int said; if (said++ < 4) hlog("STR -> %s (leitura de %d bytes)", reply, (int)n);
         memcpy(buf, reply, k);
         Sleep(4);
         complete_later(fn, ov, k);

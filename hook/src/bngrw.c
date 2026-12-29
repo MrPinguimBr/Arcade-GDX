@@ -126,8 +126,35 @@ int __stdcall BngRwReqCancel(int a) {
     InterlockedExchange(&waiting[a], 0);
     return 1;
 }
-int __stdcall BngRwIsCmdExec(int a) { return (a >= 0 && a < 8 && waiting[a]) ? 1 : 0; }
-int __stdcall BngRwReqSendUrlTo(int a, int b, int c, int *d, char *e, char *f, int g, int h) { return 1; }
+// SendUrlTo(dev, timeout, flags, record[28], url, opt, cb, param): after a race the game writes a link
+// to the card ("regq.html?id=013&ac=<access code>"), then waits in a state that only moves on when the
+// callback writes the result. Returning 1 without calling it left that write in flight for good (#21,
+// found by mitch030504). The reader is busy until the callback has run.
+static volatile LONG sending[8];
+typedef struct { void *fn; int dev; void *param; } urljob;
+static DWORD WINAPI url_thread(LPVOID p) {
+    urljob j = *(urljob *)p; free(p);
+    Sleep(150);
+    call_cb3(j.fn, j.dev, 0, j.param);
+    InterlockedExchange(&sending[j.dev], 0);
+    return 0;
+}
+int __stdcall BngRwIsCmdExec(int a) { return (a >= 0 && a < 8 && (waiting[a] || sending[a])) ? 1 : 0; }
+int __stdcall BngRwReqSendUrlTo(int a, int b, int c, int *d, char *e, char *f, int g, int h) {
+    size_t ul = e ? strnlen(e, 0x100) : 0;
+    unsigned tag = d ? (unsigned)*d & 0xFFFF : 0;
+    static int said; if (said++ < 8) hlog("BngRwReqSendUrlTo(%d, tag %x, url %.*s)", a, tag, (int)(ul > 120 ? 120 : ul), e ? e : "");
+    if (a < 0 || a > 7) return -100;
+    if (!d || !e || ul < 1 || ul > 0xB8 || (f && strnlen(f, 0x21) > 0x20)) return -1;
+    if (waiting[a] || sending[a]) return -2;                       // busy
+    if (!g) return 1;
+    urljob *j = malloc(sizeof *j);
+    if (!j) return -1;
+    j->fn = (void *)(intptr_t)g; j->dev = a; j->param = (void *)(intptr_t)h;
+    InterlockedExchange(&sending[a], 1);
+    CloseHandle(CreateThread(NULL, 0, url_thread, j, 0, NULL));
+    return 1;
+}
 int __stdcall BngRwReqWaitTouch(int a, int b, int c, void *cb, void *arg) {
     hlog("BngRwReqWaitTouch(%d, %d, %d)", a, b, c);
     if (a < 0 || a > 7) return -1;

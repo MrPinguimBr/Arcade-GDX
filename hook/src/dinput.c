@@ -71,20 +71,31 @@ static HRESULT enum_dev(EnumDev_t o, void *self, DWORD type, DIEnumCb cb, void *
 static HRESULT WINAPI h_EnumDevA(void *s, DWORD t, DIEnumCb cb, void *r, DWORD f) { return enum_dev(o_EnumDevA, s, t, cb, r, f); }
 static HRESULT WINAPI h_EnumDevW(void *s, DWORD t, DIEnumCb cb, void *r, DWORD f) { return enum_dev(o_EnumDevW, s, t, cb, r, f); }
 
+// The hook goes into a copy of the vtable, given only to the game's own IDirectInput8 (#43). Patching
+// the shared static table also filtered the DirectInput instance that Wine's winmm joystick API makes
+// inside the same process, so joyGetDevCaps failed (JOYERR_PARMS) for every id and the loader lost
+// the wheels and joysticks it reads through winmm. winmm keeps the original table.
+#define DI8_SLOTS 11        // IUnknown (3) + CreateDevice ... ConfigureDevices (8)
+static void **vt_clone[2];
 static HRESULT WINAPI h_DirectInput8Create(HINSTANCE h, DWORD ver, REFIID iid, void **out, IUnknown *outer) {
     HRESULT r = o_DirectInput8Create(h, ver, iid, out, outer);
     if (SUCCEEDED(r) && out && *out) {
         static const GUID W = { 0xBF798031, 0x483A, 0x4DA2, { 0xAA, 0x99, 0x5D, 0x64, 0xED, 0x36, 0x97, 0x00 } };
         int wide = iid && !memcmp(iid, &W, sizeof W);
         void **vt = *(void ***)*out;
+        if (vt == vt_clone[wide]) return r;
         EnumDev_t *o = wide ? &o_EnumDevW : &o_EnumDevA;
-        void *h2 = wide ? (void *)h_EnumDevW : (void *)h_EnumDevA;
-        if (vt[4] != h2) {
-            if (!*o) *o = (EnumDev_t)vt[4];
-            DWORD old; VirtualProtect(&vt[4], 4, PAGE_EXECUTE_READWRITE, &old); vt[4] = h2; VirtualProtect(&vt[4], 4, old, &old);
+        if (!vt_clone[wide]) {
+            void **c = malloc(DI8_SLOTS * sizeof *c);
+            if (!c) return r;
+            memcpy(c, vt, DI8_SLOTS * sizeof *c);
+            *o = (EnumDev_t)vt[4];
+            c[4] = wide ? (void *)h_EnumDevW : (void *)h_EnumDevA;
+            vt_clone[wide] = c;
             hlog("DirectInput: %s", hide_mode == 2 ? "todos os controles escondidos do jogo"
                                      : "controles XInput e PlayStation escondidos do jogo; os outros ficam visiveis");
         }
+        *(void ***)*out = vt_clone[wide];      // only this object; the shared table is untouched
     }
     return r;
 }

@@ -103,7 +103,7 @@ static void process(const uint8_t *p, int n) {
         case 0x22: {
             int ch = d[i++];
             out[o++] = 1;
-            for (int k = 0; k < ch; k++) { uint16_t v = k < 8 ? in.analog[k] : 0x8000; out[o++] = v >> 8; out[o++] = v & 0xFF; }
+            for (int k = 0; k < ch; k++) { uint16_t v = k < 8 ? in.analog[k] : 0x7FFF; out[o++] = v >> 8; out[o++] = v & 0xFF; }
             break;
         }
         case 0x23: { int ch = d[i++]; out[o++] = 1; for (int k = 0; k < ch; k++) { out[o++] = 0; out[o++] = 0; } break; }
@@ -130,7 +130,11 @@ static void process(const uint8_t *p, int n) {
                 i += (m == 0x02) ? 2 : 1;
                 out[o++] = 1; out[o++] = 0;
             }
-            else if (sub == 0x15 || sub == 0x16) { i += 2; out[o++] = 1; out[o++] = 1; }
+            // replies from mitch030504's capture of the board (#24): 70 15 a1 a2 -> 01 00,
+            // 70 16 b2 b3 -> 01, 70 05 <len> <bytes> -> 01 01 00
+            else if (sub == 0x15) { i += 2; out[o++] = 1; out[o++] = 0; }
+            else if (sub == 0x16) { i += 2; out[o++] = 1; }
+            else if (sub == 0x05) { int nb = i < dn ? d[i++] : 0; i += nb; out[o++] = 1; out[o++] = 1; out[o++] = 0; }
             else { hexlog("JVS: 70 desconhecido:", d + i - 2, dn - i + 2); out[o++] = 1; out[o++] = 1; i = dn; }
             break;
         }

@@ -40,6 +40,9 @@ cards that keep your progress, controller setup in a window, and the English fan
 - 🎮 **Controls in a window.** Keyboard, Xbox/PlayStation controllers and wheels, several inputs per
   action, live meters. Changes apply while the game runs. Every Arcade GDX window can be used with a
   controller too (D-pad moves, A presses, B goes back, LB / RB switch tabs).
+- 🛞 **Force feedback** on wheels and pads that have it: the forces the game sends to the cabinet's
+  steering motor drive your wheel (`[Options] ForceFeedback`, `ForceFeedbackStrength`). Turn force
+  feedback on in the game's Test Mode (Game settings) if it is off.
 - 🇺🇸 **English.** The [MKDX-English-Mod](https://github.com/Harmmmm/MKDX-English-Mod) fan translation,
   downloaded and applied on your PC, with American spelling. Switch back to Japanese at any time.
 - 🎁 **QR promo characters and karts** unlocked; **race narrator** off. Both are options.
