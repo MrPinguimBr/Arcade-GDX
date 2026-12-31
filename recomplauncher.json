@@ -197,6 +197,52 @@
       "defaults": {
         "Options/Gamescope": "1"
       }
+    },
+    {
+      "id": "resolution",
+      "label": "Render resolution",
+      "help": "Internal D3D10 render resolution. 2x Native (2720x1536) is an exact multiple of the cabinet screen.",
+      "choices": [
+        {
+          "label": "Native (1360x768)",
+          "set": {
+            "Video/RenderWidth": "0",
+            "Video/RenderHeight": "0"
+          }
+        },
+        {
+          "label": "1080p (1920x1080)",
+          "set": {
+            "Video/RenderWidth": "1920",
+            "Video/RenderHeight": "1080"
+          }
+        },
+        {
+          "label": "1440p (2560x1440)",
+          "set": {
+            "Video/RenderWidth": "2560",
+            "Video/RenderHeight": "1440"
+          }
+        },
+        {
+          "label": "2x Native (2720x1536)",
+          "set": {
+            "Video/RenderWidth": "2720",
+            "Video/RenderHeight": "1536"
+          }
+        },
+        {
+          "label": "4K (3840x2160)",
+          "set": {
+            "Video/RenderWidth": "3840",
+            "Video/RenderHeight": "2160"
+          }
+        }
+      ],
+      "defaults": {
+        "Video/RenderWidth": "0",
+        "Video/RenderHeight": "0"
+      }
     }
   ],
   "saves": [

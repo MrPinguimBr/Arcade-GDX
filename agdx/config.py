@@ -778,6 +778,25 @@ class MainWindow(QMainWindow):
         self.v_vsync.setToolTip(tx("Desligado: menos atraso nos controles, mas a imagem pode cortar. "
                                    "A velocidade fica certa de qualquer jeito com o limite de 60 quadros."))
         self.v_vsync.setChecked(self.cfg.getint("Video", "VSync", fallback=1) == 1)
+        self.v_res = QComboBox()
+        for val, text in (
+            ("0x0", "Nativa (1360×768)"),
+            ("1920x1080", "1080p (1920×1080)"),
+            ("2560x1440", "1440p (2560×1440)"),
+            ("2720x1536", "2× Nativa (2720×1536)"),
+            ("3840x2160", "4K (3840×2160)"),
+        ):
+            self.v_res.addItem(tx(text), val)
+        rw = self.cfg.getint("Video", "RenderWidth", fallback=0)
+        rh = self.cfg.getint("Video", "RenderHeight", fallback=0)
+        cur_res = "0x0" if (rw, rh) in ((0, 0), (1360, 768)) else f"{rw}x{rh}"
+        res_idx = self.v_res.findData(cur_res)
+        if res_idx < 0 and rw >= 640 and rh >= 360:
+            self.v_res.addItem(f"{rw}×{rh}", cur_res)
+            res_idx = self.v_res.count() - 1
+        self.v_res.setCurrentIndex(max(0, res_idx))
+        self.v_res.setToolTip(tx("Resolução interna do jogo. 2× Nativa (2720×1536) é um múltiplo exato da tela do gabinete. Requer reiniciar o jogo."))
+        self.v_res.currentIndexChanged.connect(self.on_opt)
         self.v_mode = QComboBox()
         for val, text in (("auto", "Automático"), ("1", "Tela cheia em janela sem borda"), ("0", "Tela cheia exclusiva")):
             self.v_mode.addItem(tx(text), val)
@@ -789,15 +808,16 @@ class MainWindow(QMainWindow):
                                     "em vez de esticada na tela toda."))
         self.v_aspect.setChecked(self.cfg.getint("Video", "KeepAspect", fallback=1) == 1)
         vl.addWidget(self.v_limit, 0, 0, 1, 2); vl.addWidget(self.v_vsync, 1, 0, 1, 2)
-        vl.addWidget(QLabel(tx("Modo de tela (Windows)")), 2, 0); vl.addWidget(self.v_mode, 2, 1)
-        vl.addWidget(self.v_aspect, 3, 0, 1, 2)
+        vl.addWidget(QLabel(tx("Resolução")), 2, 0); vl.addWidget(self.v_res, 2, 1)
+        vl.addWidget(QLabel(tx("Modo de tela (Windows)")), 3, 0); vl.addWidget(self.v_mode, 3, 1)
+        vl.addWidget(self.v_aspect, 4, 0, 1, 2)
         self.v_aspect.toggled.connect(self.on_opt)
         self.v_dxvk = QCheckBox(tx("Usar DXVK (Vulkan) no Windows"))
         self.v_dxvk.setToolTip(tx("Para quando a imagem sai errada ou faltam menus e partes 2D (visto em placas Intel UHD). "
                                   "Baixado uma vez na próxima vez que o jogo abrir."))
         self.v_dxvk.setChecked(self.cfg.getint("Video", "WindowsDXVK", fallback=0) in (1, 2))
         if paths.WINDOWS:
-            vl.addWidget(self.v_dxvk, 4, 0, 1, 2)
+            vl.addWidget(self.v_dxvk, 5, 0, 1, 2)
         self.v_dxvk.toggled.connect(self.on_opt)
         self.v_limit.toggled.connect(self.on_opt); self.v_vsync.toggled.connect(self.on_opt)
         self.v_mode.currentIndexChanged.connect(self.on_opt)
@@ -865,6 +885,9 @@ class MainWindow(QMainWindow):
             if not self.cfg.has_section("Video"): self.cfg.add_section("Video")
             self.cfg.set("Video", "FpsLimit", "60" if self.v_limit.isChecked() else "0")
             self.cfg.set("Video", "VSync", "1" if self.v_vsync.isChecked() else "0")
+            rw, rh = (self.v_res.currentData() or "0x0").split("x")
+            self.cfg.set("Video", "RenderWidth", rw)
+            self.cfg.set("Video", "RenderHeight", rh)
             self.cfg.set("Video", "Borderless", self.v_mode.currentData())
             self.cfg.set("Video", "KeepAspect", "1" if self.v_aspect.isChecked() else "0")
             if paths.WINDOWS:
