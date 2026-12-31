@@ -27,6 +27,19 @@ def server_port():
         return 9201
 
 
+def render_resolution():
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        c.read(paths.INI, encoding="utf-8")
+        w = c.getint("Video", "RenderWidth", fallback=0)
+        h = c.getint("Video", "RenderHeight", fallback=0)
+        if w >= 640 and h >= 360:
+            return w, h
+    except (configparser.Error, ValueError):
+        pass
+    return 1360, 768
+
+
 def screen_size():
     try:
         out = subprocess.run(["xrandr", "--current"], capture_output=True, text=True, timeout=5).stdout
@@ -61,7 +74,8 @@ def linux_cmd():
     # 1360x768 screen and gamescope scales it to the whole monitor.
     if (option("Gamescope", 1) == 1 and shutil.which("gamescope") and os.environ.get("ARCADEGDX_NO_GAMESCOPE") != "1"
             and not inside_gamescope()):
-        gs = ["gamescope", "-w", "1360", "-h", "768"]
+        rw, rh = render_resolution()
+        gs = ["gamescope", "-w", str(rw), "-h", str(rh)]
         size = screen_size()
         if size:
             gs += ["-W", str(size[0]), "-H", str(size[1])]

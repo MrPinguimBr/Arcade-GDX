@@ -74,6 +74,11 @@ EN = {
     "Manter 16:9 em monitor ultrawide (barras pretas)": "Keep 16:9 on ultrawide monitors (black bars)",
     "Windows, janela sem borda. Num monitor 21:9, 32:9 ou 16:10 a imagem fica 16:9 no meio, em vez de esticada na tela toda.":
         "Windows, borderless window. On a 21:9, 32:9 or 16:10 monitor the picture stays 16:9 in the middle instead of stretched to the whole screen.",
+    "Resolução": "Render resolution",
+    "Nativa (1360×768)": "Native (1360×768)",
+    "2× Nativa (2720×1536)": "2× Native (2720×1536)",
+    "Resolução interna do jogo. 2× Nativa (2720×1536) é um múltiplo exato da tela do gabinete. Requer reiniciar o jogo.":
+        "Internal game render resolution. 2× Native (2720×1536) is an exact multiple of the cabinet screen. Takes effect on next launch.",
     "Modo de tela (Windows)": "Screen mode (Windows)",
     "Usar DXVK (Vulkan) no Windows": "Use DXVK (Vulkan) on Windows",
     "Para quando a imagem sai errada ou faltam menus e partes 2D (visto em placas Intel UHD). Baixado uma vez na próxima vez que o jogo abrir.":
